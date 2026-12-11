@@ -1,0 +1,15 @@
+node_modules/
+.venv/
+dist/
+.next/
+__pycache__/
+.env*
+.turbo/
+*.log
+playwright-report/
+test-results/
+*.pem
+coverage/
+.vite/
+.vercel/
+.netlify/

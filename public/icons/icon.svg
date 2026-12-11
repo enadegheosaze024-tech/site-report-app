@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#1f2937" rx="64" />
+  <path
+    d="M170 160h172v32H170zM170 210h172v32H170zM170 260h172v32H170z"
+    fill="#ffffff"
+  />
+  <rect x="192" y="336" width="128" height="48" fill="#10b981" rx="8" />
+  <text x="256" y="364" text-anchor="middle" fill="#ffffff" font-size="16" font-family="sans-serif">
+    SITE
+  </text>
+  <text x="256" y="392" text-anchor="middle" fill="#ffffff" font-size="16" font-family="sans-serif">
+    REPORT
+  </text>
+</svg>

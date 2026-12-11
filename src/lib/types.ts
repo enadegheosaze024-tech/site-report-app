@@ -1,0 +1,141 @@
+export type Weather = 'SUNNY' | 'CLOUDY' | 'WINDY' | 'RAIN';
+
+export interface DailyReport {
+  id: string;
+  user_id: string;
+  project_name: string;
+  location: string;
+  report_no: string;
+  report_date: string;
+  weather: Weather;
+  remark: string | null;
+  contractor_submitted_by: string | null;
+  contractor_submitted_at: string | null;
+  engineer_received_by: string | null;
+  engineer_received_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MaterialDelivery {
+  id: string;
+  report_id: string;
+  user_id: string;
+  sort_order: number;
+  material_name: string;
+  unit: string;
+  quantity: number;
+}
+
+export interface EquipmentEntry {
+  id: string;
+  report_id: string;
+  user_id: string;
+  sort_order: number;
+  equipment_id: string;
+  category: string;
+  unit_no: string;
+  hts: number;
+}
+
+export interface StockpileEntry {
+  id: string;
+  report_id: string;
+  user_id: string;
+  sort_order: number;
+  material_name: string;
+  unit: string;
+  quantity: number;
+}
+
+export interface WorkEntry {
+  id: string;
+  report_id: string;
+  user_id: string;
+  sort_order: number;
+  item_no: number;
+  work_description: string;
+  unit: string;
+  quantity: number;
+}
+
+export interface LedgerEntry {
+  id: string;
+  user_id: string;
+  entry_date: string;
+  type: 'INCOME' | 'EXPENSE';
+  category: string;
+  description: string;
+  amount: number;
+  payment_method: string | null;
+  reference_no: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DraftReport extends DailyReport {
+  local_id: string;
+  sync_status: 'synced' | 'pending' | 'conflict';
+  last_synced_at: string | null;
+  deliveries: DraftMaterialDelivery[];
+  equipment: DraftEquipmentEntry[];
+  stockpile: DraftStockpileEntry[];
+  work: DraftWorkEntry[];
+}
+
+export interface DraftMaterialDelivery extends MaterialDelivery {
+  local_id: string;
+  sync_status: 'synced' | 'pending' | 'conflict';
+}
+
+export interface DraftEquipmentEntry extends EquipmentEntry {
+  local_id: string;
+  sync_status: 'synced' | 'pending' | 'conflict';
+}
+
+export interface DraftStockpileEntry extends StockpileEntry {
+  local_id: string;
+  sync_status: 'synced' | 'pending' | 'conflict';
+}
+
+export interface DraftWorkEntry extends WorkEntry {
+  local_id: string;
+  sync_status: 'synced' | 'pending' | 'conflict';
+}
+
+export interface Database {
+  public: {
+    Tables: {
+      daily_reports: {
+        Row: DailyReport;
+        Insert: Partial<DailyReport>;
+        Update: Partial<DailyReport>;
+      };
+      material_deliveries: {
+        Row: MaterialDelivery;
+        Insert: Partial<MaterialDelivery>;
+        Update: Partial<MaterialDelivery>;
+      };
+      equipment_entries: {
+        Row: EquipmentEntry;
+        Insert: Partial<EquipmentEntry>;
+        Update: Partial<EquipmentEntry>;
+      };
+      stockpile_entries: {
+        Row: StockpileEntry;
+        Insert: Partial<StockpileEntry>;
+        Update: Partial<StockpileEntry>;
+      };
+      work_entries: {
+        Row: WorkEntry;
+        Insert: Partial<WorkEntry>;
+        Update: Partial<WorkEntry>;
+      };
+      ledger_entries: {
+        Row: LedgerEntry;
+        Insert: Partial<LedgerEntry>;
+        Update: Partial<LedgerEntry>;
+      };
+    };
+  };
+}
