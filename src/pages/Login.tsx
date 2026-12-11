@@ -1,15 +1,41 @@
+// -------------------------------------------------------------------
+// Imports
+// -------------------------------------------------------------------
+// useState manages local UI state (form fields, mode, messages).
+// useAuth is the Zustand store that wraps Supabase auth (sign in / sign up / sign out).
 import { useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 
+// -------------------------------------------------------------------
+// Component
+// -------------------------------------------------------------------
+// Login is a single component that doubles as both the Sign In and
+// Create Account page. The `mode` state switches between them.
 export function Login() {
+  // -------------------------------------------------------------------
+  // Types / State
+  // -------------------------------------------------------------------
+  // email / password   : the form input values
+  // mode               : 'signin' or 'signup' — toggles the form behavior
+  // message / error    : transient feedback shown to the user after actions
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
+  // -------------------------------------------------------------------
+  // Data Loading / API Calls (via store)
+  // -------------------------------------------------------------------
+  // signIn, signUp, loading come from the auth store, which talks to Supabase.
   const { signIn, signUp, loading } = useAuth();
 
+  // -------------------------------------------------------------------
+  // Event Handlers
+  // -------------------------------------------------------------------
+  // handleSubmit runs on form submit. It clears prior feedback, calls
+  // signIn or signUp depending on mode, then shows a success or error message.
+  // Errors are caught and normalized to a string so the UI never crashes.
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setMessage('');
@@ -30,6 +56,11 @@ export function Login() {
     }
   };
 
+  // -------------------------------------------------------------------
+  // UI Rendering
+  // -------------------------------------------------------------------
+  // Centered card layout with email + password inputs, a submit button,
+  // success/error callouts, and a toggle link to switch between sign in and sign up.
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
       <div className="w-full max-w-md bg-white rounded-xl shadow-sm border border-slate-200 p-8">

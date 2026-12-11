@@ -1,5 +1,24 @@
+// -------------------------------------------------------------------
+// Types
+// -------------------------------------------------------------------
+// Single source of truth for all TypeScript interfaces and types used
+// across the app: domain entities, draft variants, and the Supabase
+// Database interface. Kept here so components and hooks import from one
+// place and stay compatible with strict TS (exactOptionalPropertyTypes).
+
+// -------------------------------------------------------------------
+// Domain Enums / Primitives
+// -------------------------------------------------------------------
+// Weather is the exact label set for daily reports:
+// SUNNY | CLOUDY | WINDY | RAIN.
 export type Weather = 'SUNNY' | 'CLOUDY' | 'WINDY' | 'RAIN';
 
+// -------------------------------------------------------------------
+// Daily Report Entities
+// -------------------------------------------------------------------
+// DailyReport is the core report record, saved to the daily_reports table.
+// Sign-off fields (contractor_submitted_*, engineer_received_*) are stored
+// per report as required by the sign-off rule.
 export interface DailyReport {
   id: string;
   user_id: string;
@@ -17,6 +36,7 @@ export interface DailyReport {
   updated_at: string;
 }
 
+// MaterialDelivery: one material row attached to a report.
 export interface MaterialDelivery {
   id: string;
   report_id: string;
@@ -27,6 +47,7 @@ export interface MaterialDelivery {
   quantity: number;
 }
 
+// EquipmentEntry: one equipment row attached to a report. hts = numeric hours.
 export interface EquipmentEntry {
   id: string;
   report_id: string;
@@ -38,6 +59,7 @@ export interface EquipmentEntry {
   hts: number;
 }
 
+// StockpileEntry: one stockpile row attached to a report.
 export interface StockpileEntry {
   id: string;
   report_id: string;
@@ -48,6 +70,7 @@ export interface StockpileEntry {
   quantity: number;
 }
 
+// WorkEntry: one work row attached to a report.
 export interface WorkEntry {
   id: string;
   report_id: string;
@@ -59,6 +82,12 @@ export interface WorkEntry {
   quantity: number;
 }
 
+// -------------------------------------------------------------------
+// Private Ledger Entity
+// -------------------------------------------------------------------
+// LedgerEntry is completely separate from daily-report tables:
+// zero foreign keys between ledger_entries and any daily-report table.
+// It lives at its own /ledger route for ledger isolation.
 export interface LedgerEntry {
   id: string;
   user_id: string;
@@ -73,6 +102,12 @@ export interface LedgerEntry {
   updated_at: string;
 }
 
+// -------------------------------------------------------------------
+// Draft Types (Offline-First)
+// -------------------------------------------------------------------
+// Draft* types extend their domain counterparts with local_id and
+// sync_status ('synced' | 'pending' | 'conflict') for IndexedDB
+// offline draft persistence and background sync.
 export interface DraftReport extends DailyReport {
   local_id: string;
   sync_status: 'synced' | 'pending' | 'conflict';
@@ -103,6 +138,12 @@ export interface DraftWorkEntry extends WorkEntry {
   sync_status: 'synced' | 'pending' | 'conflict';
 }
 
+// -------------------------------------------------------------------
+// Supabase Database Interface
+// -------------------------------------------------------------------
+// Typed Supabase Database interface. All tables live in 'public' with
+// RLS (auth.uid() = user_id). ledger_entries has zero foreign keys to
+// daily-report tables (isolation rule).
 export interface Database {
   public: {
     Tables: {

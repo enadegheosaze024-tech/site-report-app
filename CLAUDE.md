@@ -6,7 +6,7 @@ Construction Daily Site Report & Private Cash Ledger Web App. React + TypeScript
 ## Tech Stack (Strictly Free)
 - **Package Manager**: `pnpm` only (global store, hardlinks)
 - **Framework**: React 18 + TypeScript + Vite
-- **Styling**: Tailwind CSS via `@tailwindcss/vite` (`@import "tailwindcss"` in `src/styles/globals.css`; no UI kits, no purple/blue gradients, no separate `postcss.config.js` or `tailwind.config.js`)
+- **Styling**: Tailwind CSS via `@import "tailwindcss"` in `src/styles/globals.css` (powered by `@tailwindcss/vite`); no UI kits, no purple/blue gradients, no separate `postcss.config.js` or `tailwind.config.js`
 - **Database/Auth**: Supabase (free tier: 500MB DB, 2GB bandwidth, 50K MAU)
 - **PWA**: vite-plugin-pwa (Workbox) + manifest.webmanifest
 - **Mobile wrap later**: Capacitor (free, open-source) or Bubblewrap

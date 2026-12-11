@@ -1,7 +1,22 @@
+// -------------------------------------------------------------------
+// Imports
+// -------------------------------------------------------------------
+// create from zustand creates a small, reactive store for auth state.
+// supabase is the typed Supabase client (anon key only).
+// User / Session are Supabase JS types for typing the store shape.
 import { create } from 'zustand';
 import { supabase } from '@/lib/supabase';
 import type { User, Session } from '@supabase/supabase-js';
 
+// -------------------------------------------------------------------
+// Types / State
+// -------------------------------------------------------------------
+// AuthState describes the shape of the auth store:
+//   user / session   : current Supabase user and session (null when signed out)
+//   loading          : true while the initial session is being restored
+//   signIn / signUp  : email/password auth actions
+//   signOut          : sign out action
+//   refreshSession   : re-reads the session from Supabase (used on app start)
 interface AuthState {
   user: User | null;
   session: Session | null;
@@ -12,6 +27,13 @@ interface AuthState {
   refreshSession: () => Promise<void>;
 }
 
+// -------------------------------------------------------------------
+// Store (Zustand)
+// -------------------------------------------------------------------
+// The store starts with no user/session and loading=true.
+// Each action calls Supabase, then updates the store with the result.
+// All errors are captured and returned as { error } rather than thrown,
+// so UI components can render them as friendly messages.
 export const useAuth = create<AuthState>((set) => ({
   user: null,
   session: null,
