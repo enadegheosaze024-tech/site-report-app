@@ -1,12 +1,36 @@
+// -------------------------------------------------------------------
+// Imports
+// -------------------------------------------------------------------
+// useState manages local feedback state (message / error).
+// useAuth is the Zustand store that holds the current user session
+// and provides signOut.
 import { useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 
+// -------------------------------------------------------------------
+// Component
+// -------------------------------------------------------------------
+// Settings is the account page: it shows the signed-in user's email
+// and user ID, and offers a sign-out button. It is reachable at /settings.
 export function Settings() {
+  // -------------------------------------------------------------------
+  // Types / State
+  // -------------------------------------------------------------------
+  // message / error : transient feedback shown after sign-out succeeds or fails.
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
+  // -------------------------------------------------------------------
+  // Data Loading / API Calls (via store)
+  // -------------------------------------------------------------------
+  // user, signOut, loading come from the auth store (Supabase-backed).
   const { user, signOut, loading } = useAuth();
 
+  // -------------------------------------------------------------------
+  // Event Handlers
+  // -------------------------------------------------------------------
+  // handleSignOut clears feedback, calls signOut via the store, then
+  // reports success or failure back to the user.
   const handleSignOut = async () => {
     setMessage('');
     setError('');
@@ -15,6 +39,11 @@ export function Settings() {
     else setMessage('Signed out successfully.');
   };
 
+  // -------------------------------------------------------------------
+  // UI Rendering
+  // -------------------------------------------------------------------
+  // Layout: page title, an Account card showing email + user ID (when signed in),
+  // a red Sign Out button, and success/error callouts below the form.
   return (
     <div className="min-h-screen bg-slate-50 p-4">
       <div className="max-w-2xl mx-auto bg-white rounded-xl shadow-sm border border-slate-200 p-8">
