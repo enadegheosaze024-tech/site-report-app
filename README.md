@@ -21,7 +21,7 @@ Construction site supervisors and contractors often need to track daily progress
 - **Zero-Safe Totals**: Automatic, error-resistant calculations for all report and ledger sections.
 
 ## 🛠 Tech Stack (100% Free Tier)
-- **Framework**: React 18 + TypeScript + Vite
+- **Framework**: React 19 (^19.3.1) + TypeScript + Vite
 - **Styling**: Tailwind CSS (Modern `@import "tailwindcss"` setup)
 - **Database & Auth**: Supabase (PostgreSQL + RLS)
 - **Offline Storage**: IndexedDB (via `idb` library)
@@ -68,6 +68,3 @@ pnpm exec playwright test       # E2E test suite
 
 ## 📦 Releases
 *Placeholder: Links to GitHub Release assets (e.g., .apk) will appear here.*
-
----
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
