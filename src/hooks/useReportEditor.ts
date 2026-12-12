@@ -20,8 +20,8 @@ import type {
 // -------------------------------------------------------------------
 // Provides all event handlers for the daily report editor so ReportEditor
 // itself stays under the 300-line app-file limit. Handlers close over the
-// passed-in setData and are memoized via useCallback. The editor's state
-// and data-loading logic remain in ReportEditor.tsx.
+// passed-in setData and use functional updates to read the latest draft.
+// The editor's state and data-loading logic remain in ReportEditor.tsx.
 export function useReportEditor(
   setData: Dispatch<SetStateAction<ReportFormData | null>>,
 ) {
@@ -57,10 +57,11 @@ export function useReportEditor(
     });
   };
 
-  // Removes the material row at the given index.
+  // Removes the material row at the given index; invalid indices are ignored.
   const onRemoveMaterial = (index: number) => {
     setData(d => {
       if (d === null) return d;
+      if (index < 0 || index >= d.materials.length) return d;
       const next = [...d.materials];
       next.splice(index, 1);
       return { ...d, materials: next };
@@ -71,8 +72,10 @@ export function useReportEditor(
   const onMaterialsChange = (index: number, partial: Partial<MaterialDelivery>) => {
     setData(d => {
       if (d === null) return d;
+      const current = d.materials[index];
+      if (current === undefined) return d;
       const next = [...d.materials];
-      next[index] = { ...next[index], ...partial } as MaterialDelivery;
+      next[index] = { ...current, ...partial };
       return { ...d, materials: next };
     });
   };
@@ -100,6 +103,7 @@ export function useReportEditor(
   const onRemoveEquipment = (index: number) => {
     setData(d => {
       if (d === null) return d;
+      if (index < 0 || index >= d.equipment.length) return d;
       const next = [...d.equipment];
       next.splice(index, 1);
       return { ...d, equipment: next };
@@ -109,8 +113,10 @@ export function useReportEditor(
   const onEquipmentChange = (index: number, partial: Partial<EquipmentEntry>) => {
     setData(d => {
       if (d === null) return d;
+      const current = d.equipment[index];
+      if (current === undefined) return d;
       const next = [...d.equipment];
-      next[index] = { ...next[index], ...partial } as EquipmentEntry;
+      next[index] = { ...current, ...partial };
       return { ...d, equipment: next };
     });
   };
@@ -137,6 +143,7 @@ export function useReportEditor(
   const onRemoveStockpile = (index: number) => {
     setData(d => {
       if (d === null) return d;
+      if (index < 0 || index >= d.stockpile.length) return d;
       const next = [...d.stockpile];
       next.splice(index, 1);
       return { ...d, stockpile: next };
@@ -146,8 +153,10 @@ export function useReportEditor(
   const onStockpileChange = (index: number, partial: Partial<StockpileEntry>) => {
     setData(d => {
       if (d === null) return d;
+      const current = d.stockpile[index];
+      if (current === undefined) return d;
       const next = [...d.stockpile];
-      next[index] = { ...next[index], ...partial } as StockpileEntry;
+      next[index] = { ...current, ...partial };
       return { ...d, stockpile: next };
     });
   };
@@ -175,6 +184,7 @@ export function useReportEditor(
   const onRemoveWork = (index: number) => {
     setData(d => {
       if (d === null) return d;
+      if (index < 0 || index >= d.work.length) return d;
       const next = [...d.work];
       next.splice(index, 1);
       return { ...d, work: next };
@@ -184,8 +194,10 @@ export function useReportEditor(
   const onWorkChange = (index: number, partial: Partial<WorkEntry>) => {
     setData(d => {
       if (d === null) return d;
+      const current = d.work[index];
+      if (current === undefined) return d;
       const next = [...d.work];
-      next[index] = { ...next[index], ...partial } as WorkEntry;
+      next[index] = { ...current, ...partial };
       return { ...d, work: next };
     });
   };

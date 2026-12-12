@@ -13,11 +13,12 @@
 // SyncBanner (global offline banner) + SyncBadge (per-record sync).
 // Zero-safe calc helpers from utils.ts.
 // formatDate from lib/utils.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useOfflineDraft } from '@/hooks/useOfflineDraft';
 import { useReportEditor } from '@/hooks/useReportEditor';
 import { reportDraftStore, type SyncStatus } from '@/lib/idb';
 import { emptyReport, type ReportFormData } from '@/features/daily-report/types';
+import { STORAGE_KEYS } from '@/features/daily-report/constants';
 import { ReportHeader } from '@/features/daily-report/components/ReportHeader';
 import { MaterialDeliveriesTable } from '@/features/daily-report/components/MaterialDeliveriesTable';
 import { EquipmentTable } from '@/features/daily-report/components/EquipmentTable';
@@ -38,8 +39,10 @@ import { formatDate } from '@/lib/utils';
 // -------------------------------------------------------------------
 // Constants
 // -------------------------------------------------------------------
-// Prefix for locally generated draft IDs in IndexedDB.
-const DRAFT_ID_PREFIX = 'draft-';
+// Local draft ID prefix, aligned with STORAGE_KEYS.DRAFT_PREFIX from
+// '@/features/daily-report/constants' so draft IDs never collide with
+// private cash-ledger drafts ('ledger-draft:').
+const DRAFT_ID_PREFIX = STORAGE_KEYS.DRAFT_PREFIX.replace(':', '-');
 
 // -------------------------------------------------------------------
 // Component: ReportEditor
@@ -54,6 +57,7 @@ export function ReportEditor() {
   const [localId, setLocalId] = useState<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('synced');
   const [loading, setLoading] = useState(true);
+  const saveRun = useRef(0);
 
   const { save } = useOfflineDraft<ReportFormData>('site-report', 'report-drafts');
 
@@ -118,14 +122,15 @@ export function ReportEditor() {
   // pending while saving, synced on success, conflict on failure.
   useEffect(() => {
     if (data === null || localId === null || loading) return;
+    const run = ++saveRun.current;
     let mounted = true;
     const persist = async () => {
       setSyncStatus('pending');
       try {
         await save(localId, data);
-        if (mounted) setSyncStatus('synced');
+        if (mounted && run === saveRun.current) setSyncStatus('synced');
       } catch {
-        if (mounted) setSyncStatus('conflict');
+        if (mounted && run === saveRun.current) setSyncStatus('conflict');
       }
     };
     persist();
@@ -209,7 +214,7 @@ export function ReportEditor() {
         {/* Totals strip */}
         <div className="border border-slate-200 rounded-lg bg-white p-4">
           <h2 className="text-sm font-semibold text-slate-900 mb-3">Totals</h2>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
+          <div className="grid grid-cols-1 sm:grid-cols-5 gap-4 text-sm">
             <div>
               <p className="text-xs text-slate-500">HTS (hrs)</p>
               <p className="text-slate-900 font-mono">

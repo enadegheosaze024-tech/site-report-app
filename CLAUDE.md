@@ -118,3 +118,7 @@ If either fails, the change is **not complete** — fix it first. Never approve 
 
 ### If you're not sure
 Stop and ask. A question now is cheaper than a broken build later. When in doubt, run `pnpm exec tsc --noEmit` and `pnpm exec playwright test` yourself before saying yes.
+
+## Post-Compaction Behavior
+- After context compaction, continue directly from the compacted summary and active task state without re-reading previously inspected files unless their contents are missing/unclear or you need to verify a file you just edited.
+- Only read files needed for the remaining step(s), and prefer targeted line ranges or `git diff` over full-file reads.
