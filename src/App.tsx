@@ -7,17 +7,21 @@
 // here yet — it lives in its own separate UI route for ledger isolation.
 import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import { Login } from '@/pages/Login';
+import { ReportEditor } from '@/pages/ReportEditor';
 import { Settings } from '@/pages/Settings';
 
 // -------------------------------------------------------------------
 // Route Configuration
 // -------------------------------------------------------------------
-// Defines the public routes for Milestone 1:
+// Defines the public routes for Milestone 2:
 //   '/'        -> Login (sign in form)
 //   '/login'   -> Login (sign in form)
 //   '/signup'  -> Login (sign up form, same component, different mode)
 //   '/settings'-> Settings (account info + sign out)
-// All routes are open in Milestone 1; protected routes come later.
+//   '/report'  -> ReportEditor (daily site report editor)
+// All routes are open in Milestone 2; protected routes come later.
+// NOTE: The private cash-ledger route (/ledger) is intentionally NOT added
+// here yet — it lives in its own separate UI route for ledger isolation.
 const router = createBrowserRouter([
   {
     path: '/',
@@ -34,6 +38,10 @@ const router = createBrowserRouter([
   {
     path: '/settings',
     element: <Settings />,
+  },
+  {
+    path: '/report',
+    element: <ReportEditor />,
   },
 ]);
 

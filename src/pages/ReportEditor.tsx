@@ -1,0 +1,255 @@
+// -------------------------------------------------------------------
+// Imports
+// -------------------------------------------------------------------
+// React hooks: useState for draft/sync state, useEffect for mount
+// load and auto-save.
+// useOfflineDraft: IndexedDB CRUD hook for offline draft persistence.
+// useReportEditor: all event handlers extracted to keep this page
+// under the 300-line app-file limit.
+// SyncStatus type + reportDraftStore from idb.ts for typed sync
+// status and listing existing drafts.
+// ReportFormData + emptyReport from daily-report types (single source).
+// Section components composing the full daily report workflow.
+// SyncBanner (global offline banner) + SyncBadge (per-record sync).
+// Zero-safe calc helpers from utils.ts.
+// formatDate from lib/utils.
+import { useEffect, useRef, useState } from 'react';
+import { useOfflineDraft } from '@/hooks/useOfflineDraft';
+import { useReportEditor } from '@/hooks/useReportEditor';
+import { reportDraftStore, type SyncStatus } from '@/lib/idb';
+import { emptyReport, type ReportFormData } from '@/features/daily-report/types';
+import { STORAGE_KEYS } from '@/features/daily-report/constants';
+import { ReportHeader } from '@/features/daily-report/components/ReportHeader';
+import { MaterialDeliveriesTable } from '@/features/daily-report/components/MaterialDeliveriesTable';
+import { EquipmentTable } from '@/features/daily-report/components/EquipmentTable';
+import { StockpileTable } from '@/features/daily-report/components/StockpileTable';
+import { WorkTable } from '@/features/daily-report/components/WorkTable';
+import { SignOff } from '@/features/daily-report/components/SignOff';
+import { SyncBanner } from '@/components/SyncBanner';
+import { SyncBadge } from '@/components/SyncBadge';
+import {
+  distinctMaterialsCount,
+  totalEquipmentCount,
+  totalHTS,
+  distinctStockpileCount,
+  distinctWorkItemCount,
+} from '@/features/daily-report/utils';
+import { formatDate } from '@/lib/utils';
+
+// -------------------------------------------------------------------
+// Constants
+// -------------------------------------------------------------------
+// Local draft ID prefix, aligned with STORAGE_KEYS.DRAFT_PREFIX from
+// '@/features/daily-report/constants' so draft IDs never collide with
+// private cash-ledger drafts ('ledger-draft:').
+const DRAFT_ID_PREFIX = STORAGE_KEYS.DRAFT_PREFIX.replace(':', '-');
+
+// -------------------------------------------------------------------
+// Component: ReportEditor
+// -------------------------------------------------------------------
+// Top-level daily report editor page. Composes all report sections
+// (header, materials, equipment, stockpile, work, sign-off) and
+// persists the draft to IndexedDB via useOfflineDraft. Shows the
+// global SyncBanner when offline and a per-record SyncBadge.
+// No links to the private cash ledger — ledger isolation rule.
+export function ReportEditor() {
+  const [data, setData] = useState<ReportFormData | null>(null);
+  const [localId, setLocalId] = useState<string | null>(null);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('synced');
+  const [loading, setLoading] = useState(true);
+  const saveRun = useRef(0);
+
+  const { save } = useOfflineDraft<ReportFormData>('site-report', 'report-drafts');
+
+  // -------------------------------------------------------------------
+  // Event Handlers (extracted to useReportEditor hook)
+  // -------------------------------------------------------------------
+  const {
+    onHeaderChange,
+    onAddMaterial,
+    onRemoveMaterial,
+    onMaterialsChange,
+    onAddEquipment,
+    onRemoveEquipment,
+    onEquipmentChange,
+    onAddStockpile,
+    onRemoveStockpile,
+    onStockpileChange,
+    onAddWork,
+    onRemoveWork,
+    onWorkChange,
+    onSignOffChange,
+  } = useReportEditor(setData);
+
+  // -------------------------------------------------------------------
+  // Data Loading
+  // -------------------------------------------------------------------
+  // Load the most recent draft from IndexedDB on mount, or start a new
+  // empty report with today's date as the default report date.
+  useEffect(() => {
+    let mounted = true;
+    const loadDraft = async () => {
+      const drafts = await reportDraftStore.getAll<ReportFormData>();
+      if (mounted) {
+        if (drafts.length > 0) {
+          const latest = drafts.sort(
+            (a, b) => +new Date(b.updated_at) - +new Date(a.updated_at)
+          )[0];
+          if (latest === undefined) {
+            setLoading(false);
+            return;
+          }
+          setLocalId(latest.local_id);
+          setData(latest.data);
+        } else {
+          const id = `${DRAFT_ID_PREFIX}${Date.now()}`;
+          setLocalId(id);
+          setData(emptyReport(new Date().toISOString().slice(0, 10)));
+        }
+        setLoading(false);
+      }
+    };
+    loadDraft();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // -------------------------------------------------------------------
+  // Data Saving
+  // -------------------------------------------------------------------
+  // Auto-save the draft to IndexedDB whenever data changes. Marks
+  // pending while saving, synced on success, conflict on failure.
+  useEffect(() => {
+    if (data === null || localId === null || loading) return;
+    const run = ++saveRun.current;
+    let mounted = true;
+    const persist = async () => {
+      setSyncStatus('pending');
+      try {
+        await save(localId, data);
+        if (mounted && run === saveRun.current) setSyncStatus('synced');
+      } catch {
+        if (mounted && run === saveRun.current) setSyncStatus('conflict');
+      }
+    };
+    persist();
+    return () => {
+      mounted = false;
+    };
+  }, [data, localId, save, loading]);
+
+  if (loading || data === null) {
+    return null;
+  }
+
+  // -------------------------------------------------------------------
+  // UI Rendering
+  // -------------------------------------------------------------------
+  // Shell: SyncBanner + page header with sync badge, then all report
+  // sections in a single scrollable column, plus a zero-safe totals strip.
+  return (
+    <div className="min-h-screen bg-slate-50 p-4 sm:p-6">
+      <SyncBanner />
+      <div className="max-w-4xl mx-auto space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-4">
+          <div>
+            <h1 className="text-xl font-semibold text-slate-900">
+              Daily Site Report
+            </h1>
+            <p className="text-sm text-slate-500">
+              {formatDate(data.report_date)} —{' '}
+              {data.project_name || 'Untitled Report'}
+            </p>
+          </div>
+          <SyncBadge status={syncStatus} />
+        </div>
+
+        <ReportHeader
+          data={data}
+          onChange={onHeaderChange}
+          syncStatus={syncStatus}
+          saving={false}
+        />
+
+        <MaterialDeliveriesTable
+          materials={data.materials}
+          onAdd={onAddMaterial}
+          onRemove={onRemoveMaterial}
+          onChange={onMaterialsChange}
+        />
+
+        <EquipmentTable
+          equipment={data.equipment}
+          onAdd={onAddEquipment}
+          onRemove={onRemoveEquipment}
+          onChange={onEquipmentChange}
+        />
+
+        <StockpileTable
+          stockpile={data.stockpile}
+          onAdd={onAddStockpile}
+          onRemove={onRemoveStockpile}
+          onChange={onStockpileChange}
+        />
+
+        <WorkTable
+          work={data.work}
+          onAdd={onAddWork}
+          onRemove={onRemoveWork}
+          onChange={onWorkChange}
+        />
+
+        <SignOff
+          data={{
+            remark: data.remark,
+            contractor_submitted_by: data.contractor_submitted_by,
+            contractor_submitted_at: data.contractor_submitted_at,
+            engineer_received_by: data.engineer_received_by,
+            engineer_received_at: data.engineer_received_at,
+          }}
+          onChange={onSignOffChange}
+        />
+
+        {/* Totals strip */}
+        <div className="border border-slate-200 rounded-lg bg-white p-4">
+          <h2 className="text-sm font-semibold text-slate-900 mb-3">Totals</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-5 gap-4 text-sm">
+            <div>
+              <p className="text-xs text-slate-500">HTS (hrs)</p>
+              <p className="text-slate-900 font-mono">
+                {totalHTS(data.equipment)}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-slate-500">Equipment</p>
+              <p className="text-slate-900 font-mono">
+                {totalEquipmentCount(data.equipment)}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-slate-500">Materials</p>
+              <p className="text-slate-900 font-mono">
+                {distinctMaterialsCount(data.materials)}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-slate-500">Stockpile</p>
+              <p className="text-slate-900 font-mono">
+                {distinctStockpileCount(data.stockpile)}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-slate-500">Work items</p>
+              <p className="text-slate-900 font-mono">
+                {distinctWorkItemCount(data.work)}
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default ReportEditor;
