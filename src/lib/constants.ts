@@ -4,6 +4,8 @@
 // Central constants used across the app, defined once here so they stay
 // consistent between the UI, validation, and sync logic.
 
+import type { Weather } from './types';
+
 // -------------------------------------------------------------------
 // Weather Options
 // -------------------------------------------------------------------
@@ -14,6 +16,18 @@ export const WEATHER_OPTIONS: { value: 'SUNNY' | 'CLOUDY' | 'WINDY' | 'RAIN'; la
   { value: 'CLOUDY', label: 'Cloudy' },
   { value: 'WINDY', label: 'Windy' },
   { value: 'RAIN', label: 'Rain' },
+];
+
+// -------------------------------------------------------------------
+// Weather Values
+// -------------------------------------------------------------------
+// Plain string values of the weather enum, in fixed order. Used for Zod
+// enum validation (z.enum) where a plain string tuple is required.
+export const WEATHER_VALUES: [Weather, Weather, Weather, Weather] = [
+  'SUNNY',
+  'CLOUDY',
+  'WINDY',
+  'RAIN',
 ];
 
 // -------------------------------------------------------------------

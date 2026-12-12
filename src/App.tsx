@@ -7,6 +7,7 @@
 // here yet — it lives in its own separate UI route for ledger isolation.
 import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import { Login } from '@/pages/Login';
+import { ReportEditor } from '@/pages/ReportEditor';
 import { Settings } from '@/pages/Settings';
 
 // -------------------------------------------------------------------
@@ -34,6 +35,10 @@ const router = createBrowserRouter([
   {
     path: '/settings',
     element: <Settings />,
+  },
+  {
+    path: '/report',
+    element: <ReportEditor />,
   },
 ]);
 

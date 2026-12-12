@@ -13,12 +13,18 @@ Construction site supervisors and contractors often need to track daily progress
 - **Responsive UI**: Clean, high-contrast design optimized for mobile touch targets and desktop visibility.
 - **Base Scaffold**: Solid foundation with TypeScript strict mode and automated E2E testing.
 
-### Planned Features (Milestones 2-5)
-- **Daily Site Reports**: Track weather, materials, equipment (HTS), stockpiles, and work descriptions.
-- **Private Cash Ledger**: Income and expense tracking with 100% data isolation from daily reports.
-- **Offline-First Persistence**: Drafts saved to IndexedDB with background sync to Supabase.
-- **Digital Sign-off**: Contractor submission and Engineer receipt fields per report.
-- **Zero-Safe Totals**: Automatic, error-resistant calculations for all report and ledger sections.
+### Milestone 2 (Complete)
+- **Daily Site Report Editor**: Full report form with weather, materials, equipment (HTS), stockpiles, and work sections.
+- **Offline-First Draft Persistence**: In-progress reports saved to IndexedDB via `useOfflineDraft`; auto-saved on every change with sync status (synced/pending/conflict).
+- **Zero-Safe Totals**: Automatic totals strip — HTS (hrs), equipment count (row count), materials/stockpile/work distinct item counts; empty sections total to `0`.
+- **Digital Sign-off**: Contractor submission + Engineer receipt fields, saved per report.
+- **Clean, high-contrast UI**: Neutral grays, semantic colors only; mobile-first single-column layout; no decorative gradients.
+- **Refactored editor**: `useReportEditor` hook keeps `ReportEditor.tsx` under the 300-line app-file limit.
+
+### Planned Features (Milestones 3-5)
+- **Private Cash Ledger**: Income and expense tracking with 100% data isolation from daily reports (separate `/ledger` route, separate tables, RLS).
+- **Report List & History**: List, resume, and export previously submitted reports.
+- **Sync to Supabase**: Background sync of pending offline drafts when connectivity returns.
 
 ## 🛠 Tech Stack (100% Free Tier)
 - **Framework**: React 19 (^19.3.1) + TypeScript + Vite
