@@ -21,6 +21,8 @@
     "clsx": "^2.1.1",
     "date-fns": "^4.1.0",
     "idb": "^8.0.0",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9",
     "lucide-react": "^0.500.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

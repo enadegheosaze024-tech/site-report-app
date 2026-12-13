@@ -7,3 +7,37 @@ body {
   background-color: #f8fafc;
   color: #0f172a;
 }
+
+// -------------------------------------------------------------------
+// Print Styles (@media print)
+// -------------------------------------------------------------------
+// Applied when printing ReportEditor / Ledger pages. Hides navigation,
+// sync badges, action buttons, and sticky banners so the printed output
+// is a clean high-contrast document of just the report or ledger data.
+@media print {
+  body {
+    background: white !important;
+    color: #000 !important;
+  }
+
+  /* Hide non-printable chrome */
+  .no-print,
+  .sync-banner,
+  .no-print-button,
+  [aria-label*="Export PDF"],
+  [aria-label*="Export CSV"],
+  .export-print-only,
+  .sync-badge {
+    display: none !important;
+  }
+
+  /* Ensure tables and cards break cleanly across pages */
+  table,
+  .break-inside-avoid {
+    break-inside: avoid;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    break-after: avoid;
+  }
+}

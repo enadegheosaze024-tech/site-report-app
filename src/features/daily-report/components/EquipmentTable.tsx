@@ -77,6 +77,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                 <td className="px-3 py-2">
                   <input
                     type="text"
+                    name="equipment_id"
                     placeholder="Equipment ID"
                     defaultValue={entry.equipment_id}
                     className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-600 min-h-11"
@@ -86,6 +87,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                 <td className="px-3 py-2">
                   <input
                     type="text"
+                    name="category"
                     placeholder="Category"
                     defaultValue={entry.category}
                     className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-600 min-h-11"
@@ -95,6 +97,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                 <td className="px-3 py-2">
                   <input
                     type="text"
+                    name="unit_no"
                     placeholder="No."
                     defaultValue={entry.unit_no}
                     className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-600 min-h-11"
@@ -104,6 +107,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                 <td className="px-3 py-2">
                   <input
                     type="number"
+                    name="hts"
                     min="0"
                     step="0.01"
                     placeholder="0"

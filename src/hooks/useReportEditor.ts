@@ -14,16 +14,23 @@ import type {
   StockpileEntry,
   WorkEntry,
 } from '@/lib/types';
+import { useKeyboardShortcuts } from './useKeyboardShortcuts';
 
 // -------------------------------------------------------------------
 // Hook: useReportEditor
 // -------------------------------------------------------------------
 // Provides all event handlers for the daily report editor so ReportEditor
-// itself stays under the 300-line app-file limit. Handlers close over the
-// passed-in setData and use functional updates to read the latest draft.
-// The editor's state and data-loading logic remain in ReportEditor.tsx.
+// itself stays under the 300-line app-file limit. Also wires global
+// keyboard shortcuts: Cmd/Ctrl+S (Force Sync), Cmd/Ctrl+P (Export PDF),
+// N (New Report). Handlers close over the passed-in setData and use
+// functional updates to read the latest draft.
 export function useReportEditor(
   setData: Dispatch<SetStateAction<ReportFormData | null>>,
+  opts?: {
+    onForceSync?: () => void;
+    onExportPrint?: () => void;
+    onNewReport?: () => void;
+  },
 ) {
   // -------------------------------------------------------------------
   // Event Handlers: Header
@@ -211,6 +218,19 @@ export function useReportEditor(
       return { ...d, ...partial };
     });
   };
+
+  // -------------------------------------------------------------------
+  // Keyboard Shortcuts
+  // -------------------------------------------------------------------
+  // Wires global shortcuts provided by the caller (ReportEditor):
+  //   Cmd/Ctrl+S -> onForceSync   (save pending drafts / force sync)
+  //   Cmd/Ctrl+P -> onExportPrint (export PDF)
+  //   N          -> onNewReport   (start a fresh report)
+  useKeyboardShortcuts({
+    ...(opts?.onForceSync !== undefined && { onForceSync: opts.onForceSync }),
+    ...(opts?.onExportPrint !== undefined && { onExportPrint: opts.onExportPrint }),
+    ...(opts?.onNewReport !== undefined && { onNewReport: opts.onNewReport }),
+  });
 
   return {
     onHeaderChange,

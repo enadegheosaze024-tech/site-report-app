@@ -20,6 +20,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { useOfflineDraft } from '@/hooks/useOfflineDraft';
 import { useReportEditor } from '@/hooks/useReportEditor';
+import { useReportActions } from '@/hooks/useReportActions';
 import { reportDraftStore, type SyncStatus } from '@/lib/idb';
 import { emptyReport, type ReportFormData } from '@/features/daily-report/types';
 import { STORAGE_KEYS } from '@/features/daily-report/constants';
@@ -41,14 +42,6 @@ import {
 import { formatDate } from '@/lib/utils';
 
 // -------------------------------------------------------------------
-// Constants
-// -------------------------------------------------------------------
-// Local draft ID prefix, aligned with STORAGE_KEYS.DRAFT_PREFIX from
-// '@/features/daily-report/constants' so draft IDs never collide with
-// private cash-ledger drafts ('ledger-draft:').
-const DRAFT_ID_PREFIX = STORAGE_KEYS.DRAFT_PREFIX.replace(':', '-');
-
-// -------------------------------------------------------------------
 // Component: ReportEditor
 // -------------------------------------------------------------------
 // Top-level daily report editor page. Composes all report sections
@@ -64,7 +57,24 @@ export function ReportEditor() {
   const [loading, setLoading] = useState(true);
   const saveRun = useRef(0);
 
+  const DRAFT_ID_PREFIX = STORAGE_KEYS.DRAFT_PREFIX.replace(':', '-');
+
   const { save } = useOfflineDraft<ReportFormData>('site-report', 'report-drafts');
+
+  const {
+    exportToPDF,
+    exportToCSV,
+    sharePDF,
+    forceSync,
+    newReport,
+  } = useReportActions({
+    data,
+    localId,
+    save,
+    setSyncStatus,
+    setLocalId,
+    setData,
+  });
 
   // -------------------------------------------------------------------
   // Event Handlers (extracted to useReportEditor hook)
@@ -84,7 +94,11 @@ export function ReportEditor() {
     onRemoveWork,
     onWorkChange,
     onSignOffChange,
-  } = useReportEditor(setData);
+  } = useReportEditor(setData, {
+    onForceSync: forceSync,
+    onExportPrint: () => exportToPDF(),
+    onNewReport: newReport,
+  });
 
   // -------------------------------------------------------------------
   // Data Loading
@@ -188,6 +202,24 @@ export function ReportEditor() {
               className="px-3 py-1.5 text-sm font-medium text-red-600 bg-white border border-red-200 rounded-md hover:bg-red-50 hover:text-red-700 disabled:opacity-50 transition-colors"
             >
               {authLoading ? '...' : 'Sign Out'}
+            </button>
+            <button
+              onClick={exportToPDF}
+              className="px-3 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 hover:text-slate-900 transition-colors"
+            >
+              Export PDF
+            </button>
+            <button
+              onClick={exportToCSV}
+              className="px-3 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 hover:text-slate-900 transition-colors"
+            >
+              Export CSV
+            </button>
+            <button
+              onClick={sharePDF}
+              className="px-3 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 hover:text-slate-900 transition-colors no-print"
+            >
+              Share PDF
             </button>
             <SyncBadge status={syncStatus} />
           </div>

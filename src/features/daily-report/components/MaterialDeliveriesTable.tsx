@@ -75,6 +75,7 @@ export const MaterialDeliveriesTable: React.FC<MaterialDeliveriesTableProps> = (
                 <td className="px-3 py-2">
                   <input
                     type="text"
+                    name="material_name"
                     placeholder="Material name"
                     defaultValue={material.material_name}
                     className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-600 min-h-11"
@@ -86,6 +87,7 @@ export const MaterialDeliveriesTable: React.FC<MaterialDeliveriesTableProps> = (
                 <td className="px-3 py-2">
                   <input
                     type="text"
+                    name="unit"
                     placeholder="Unit"
                     defaultValue={material.unit}
                     className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-600 min-h-11"
@@ -95,6 +97,7 @@ export const MaterialDeliveriesTable: React.FC<MaterialDeliveriesTableProps> = (
                 <td className="px-3 py-2">
                   <input
                     type="number"
+                    name="quantity"
                     min="0"
                     step="0.001"
                     placeholder="0"
