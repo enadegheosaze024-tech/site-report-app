@@ -7,6 +7,7 @@
 import { create } from 'zustand';
 import { supabase } from '@/lib/supabase';
 import type { User, Session } from '@supabase/supabase-js';
+import type { Subscription } from '@supabase/supabase-js';
 
 // -------------------------------------------------------------------
 // Types / State
@@ -25,6 +26,7 @@ interface AuthState {
   signUp: (email: string, password: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<{ error: Error | null }>;
   refreshSession: () => Promise<void>;
+  init: () => Subscription;
 }
 
 // -------------------------------------------------------------------
@@ -64,9 +66,25 @@ export const useAuth = create<AuthState>((set) => ({
   },
 
   refreshSession: async () => {
-    const { data, error } = await supabase.auth.getSession();
-    if (!error) {
-      set({ session: data.session, user: data.session?.user ?? null, loading: false });
+    try {
+      const { data, error } = await supabase.auth.getSession();
+      if (!error) {
+        set({ session: data.session, user: data.session?.user ?? null });
+      }
+    } finally {
+      set({ loading: false });
     }
+  },
+
+  init: () => {
+    // Initial session check
+    useAuth.getState().refreshSession();
+
+    // Listen for auth state changes (sign in, sign out, token refresh)
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      set({ session, user: session?.user ?? null, loading: false });
+    });
+
+    return subscription;
   },
 }));

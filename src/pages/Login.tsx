@@ -3,7 +3,10 @@
 // -------------------------------------------------------------------
 // useState manages local UI state (form fields, mode, messages).
 // useAuth is the Zustand store that wraps Supabase auth (sign in / sign up / sign out).
-import { useState } from 'react';
+// useLocation detects if the user is on /signup to initialize the mode.
+// useNavigate allows redirecting after successful sign-in.
+import { useState, useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 
 // -------------------------------------------------------------------
@@ -18,28 +21,41 @@ export function Login() {
   // email / password   : the form input values
   // mode               : 'signin' or 'signup' — toggles the form behavior
   // message / error    : transient feedback shown to the user after actions
+  // submitting         : true while sign-in/sign-up request is in progress
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { user, signIn, signUp } = useAuth();
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [mode, setMode] = useState<'signin' | 'signup'>(
+    location.pathname === '/signup' ? 'signup' : 'signin'
+  );
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   // -------------------------------------------------------------------
-  // Data Loading / API Calls (via store)
+  // Effects
   // -------------------------------------------------------------------
-  // signIn, signUp, loading come from the auth store, which talks to Supabase.
-  const { signIn, signUp, loading } = useAuth();
+  // If the user is already signed in, redirect them to the report editor.
+  useEffect(() => {
+    if (user) {
+      navigate('/report', { replace: true });
+    }
+  }, [user, navigate]);
 
   // -------------------------------------------------------------------
   // Event Handlers
   // -------------------------------------------------------------------
   // handleSubmit runs on form submit. It clears prior feedback, calls
   // signIn or signUp depending on mode, then shows a success or error message.
-  // Errors are caught and normalized to a string so the UI never crashes.
+  // Success in signin mode will trigger the useEffect above via user state.
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setMessage('');
     setError('');
+    setSubmitting(true);
 
     try {
       if (mode === 'signin') {
@@ -53,6 +69,8 @@ export function Login() {
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'An unexpected error occurred.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -96,10 +114,10 @@ export function Login() {
           </div>
           <button
             type="submit"
-            disabled={loading}
+            disabled={submitting}
             className="w-full px-4 py-2 bg-slate-900 text-white rounded-md font-medium disabled:opacity-60"
           >
-            {loading ? 'Loading...' : mode === 'signin' ? 'Sign In' : 'Create Account'}
+            {submitting ? 'Loading...' : mode === 'signin' ? 'Sign In' : 'Create Account'}
           </button>
         </form>
 

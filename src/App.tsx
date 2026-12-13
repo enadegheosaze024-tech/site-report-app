@@ -5,23 +5,40 @@
 // Login handles sign in / sign up; Settings shows account info and sign out.
 // NOTE: The private cash-ledger route (/ledger) is intentionally NOT added
 // here yet — it lives in its own separate UI route for ledger isolation.
-import { createBrowserRouter, RouterProvider } from 'react-router-dom';
+import { useEffect } from 'react';
+import { createBrowserRouter, RouterProvider, Navigate } from 'react-router-dom';
+import { useAuth } from '@/hooks/useAuth';
 import { Login } from '@/pages/Login';
 import { ReportEditor } from '@/pages/ReportEditor';
 import { Settings } from '@/pages/Settings';
 
 // -------------------------------------------------------------------
+// Protected Route Component
+// -------------------------------------------------------------------
+// Simple wrapper to redirect to /login if the user is not authenticated.
+function ProtectedRoute({ children }: { children: React.ReactNode }) {
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <div className="text-slate-500 font-medium animate-pulse">Loading...</div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  return <>{children}</>;
+}
+
+// -------------------------------------------------------------------
 // Route Configuration
 // -------------------------------------------------------------------
-// Defines the public routes for Milestone 2:
-//   '/'        -> Login (sign in form)
-//   '/login'   -> Login (sign in form)
-//   '/signup'  -> Login (sign up form, same component, different mode)
-//   '/settings'-> Settings (account info + sign out)
-//   '/report'  -> ReportEditor (daily site report editor)
-// All routes are open in Milestone 2; protected routes come later.
-// NOTE: The private cash-ledger route (/ledger) is intentionally NOT added
-// here yet — it lives in its own separate UI route for ledger isolation.
+// Defines the public and protected routes for Milestone 2.
+// Protected routes are wrapped in <ProtectedRoute>.
 const router = createBrowserRouter([
   {
     path: '/',
@@ -37,20 +54,44 @@ const router = createBrowserRouter([
   },
   {
     path: '/settings',
-    element: <Settings />,
+    element: (
+      <ProtectedRoute>
+        <Settings />
+      </ProtectedRoute>
+    ),
   },
   {
     path: '/report',
-    element: <ReportEditor />,
+    element: (
+      <ProtectedRoute>
+        <ReportEditor />
+      </ProtectedRoute>
+    ),
   },
 ]);
 
 // -------------------------------------------------------------------
 // Root Component
 // -------------------------------------------------------------------
-// App simply wires the router into the page via RouterProvider.
-// No rendering logic lives here directly — routes render their own pages.
+// App initializes the auth listener and provides the router.
 function App() {
+  const loading = useAuth((state) => state.loading);
+
+  useEffect(() => {
+    const subscription = useAuth.getState().init();
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <div className="text-slate-500 font-medium animate-pulse">Loading...</div>
+      </div>
+    );
+  }
+
   return <RouterProvider router={router} />;
 }
 
