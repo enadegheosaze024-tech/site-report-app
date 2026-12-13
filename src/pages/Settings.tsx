@@ -132,133 +132,132 @@ export function Settings() {
             )}
           </div>
 
-          <button
-            type="button"
-            disabled={loading}
-            onClick={handleSignOut}
-            className="w-full px-4 py-2 bg-red-600 text-white rounded-md font-medium disabled:opacity-60 hover:bg-red-700"
-          >
-            {loading ? 'Signing out...' : 'Sign Out'}
-          </button>
+          <div className="space-y-4 pt-4 border-t border-slate-200">
+            {/* Change Password form */}
+            {showChangePassword && (
+              <div className="space-y-4">
+                <h2 className="text-sm font-semibold text-slate-700">Change Password</h2>
+                <form onSubmit={handleChangePassword} className="space-y-4">
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 mb-1">
+                      Current Password
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-slate-500 focus:border-transparent outline-none"
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 mb-1">
+                      New Password
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      minLength={6}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-slate-500 focus:border-transparent outline-none"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 mb-1">
+                      Confirm New Password
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-slate-500 focus:border-transparent outline-none"
+                      value={confirmNewPassword}
+                      onChange={(e) => setConfirmNewPassword(e.target.value)}
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full px-4 py-2 bg-slate-900 text-white rounded-md font-medium disabled:opacity-60"
+                  >
+                    {loading ? 'Updating...' : 'Change Password'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowChangePassword(false)}
+                    className="text-sm text-slate-600 underline hover:text-slate-900"
+                  >
+                    Cancel
+                  </button>
+                </form>
+              </div>
+            )}
 
-          {/* Change Password form */}
-          {showChangePassword && (
-            <div className="space-y-4">
-              <h2 className="text-sm font-semibold text-slate-700">Change Password</h2>
-              <form onSubmit={handleChangePassword} className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">
-                    Current Password
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-slate-500 focus:border-transparent outline-none"
-                    value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">
-                    New Password
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-slate-500 focus:border-transparent outline-none"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">
-                    Confirm New Password
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-slate-500 focus:border-transparent outline-none"
-                    value={confirmNewPassword}
-                    onChange={(e) => setConfirmNewPassword(e.target.value)}
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full px-4 py-2 bg-slate-900 text-white rounded-md font-medium disabled:opacity-60"
-                >
-                  {loading ? 'Updating...' : 'Change Password'}
-                </button>
+            {/* Change Email form */}
+            {showChangeEmail && (
+              <div className="space-y-4">
+                <h2 className="text-sm font-semibold text-slate-700">Change Email</h2>
+                <form onSubmit={handleChangeEmail} className="space-y-4">
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 mb-1">
+                      New Email Address
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-slate-500 focus:border-transparent outline-none"
+                      value={changeEmailInput}
+                      onChange={(e) => setChangeEmailInput(e.target.value)}
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full px-4 py-2 bg-slate-900 text-white rounded-md font-medium disabled:opacity-60"
+                  >
+                    {loading ? 'Updating...' : 'Change Email'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowChangeEmail(false)}
+                    className="text-sm text-slate-600 underline hover:text-slate-900"
+                  >
+                    Cancel
+                  </button>
+                </form>
+                <p className="mt-2 text-sm text-slate-500">
+                  A verification link will be sent to the new email address. You must
+                  verify it before the change takes effect.
+                </p>
+              </div>
+            )}
+
+            <div className="flex items-center gap-4">
+              {!showChangePassword && (
                 <button
                   type="button"
-                  onClick={() => setShowChangePassword(false)}
-                  className="text-sm text-slate-600 underline hover:text-slate-900"
-                >
-                  Cancel
-                </button>
-              </form>
-            </div>
-          )}
-          {!showChangePassword && (
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() => setShowChangePassword(true)}
-              className="text-sm text-blue-600 font-medium underline underline-offset-4 hover:text-blue-800"
-            >
-              Change Password
-            </button>
-          )}
-
-          {/* Change Email form */}
-          {showChangeEmail && (
-            <div className="space-y-4">
-              <h2 className="text-sm font-semibold text-slate-700">Change Email</h2>
-              <form onSubmit={handleChangeEmail} className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">
-                    New Email Address
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-slate-500 focus:border-transparent outline-none"
-                    value={changeEmailInput}
-                    onChange={(e) => setChangeEmailInput(e.target.value)}
-                  />
-                </div>
-                <button
-                  type="submit"
                   disabled={loading}
-                  className="w-full px-4 py-2 bg-slate-900 text-white rounded-md font-medium disabled:opacity-60"
+                  onClick={() => setShowChangePassword(true)}
+                  className="text-sm text-blue-600 font-medium underline underline-offset-4 hover:text-blue-800"
                 >
-                  {loading ? 'Updating...' : 'Change Email'}
+                  Change Password
                 </button>
+              )}
+
+              {!showChangeEmail && (
                 <button
                   type="button"
-                  onClick={() => setShowChangeEmail(false)}
-                  className="text-sm text-slate-600 underline hover:text-slate-900"
+                  disabled={loading}
+                  onClick={() => setShowChangeEmail(true)}
+                  className="text-sm text-blue-600 font-medium underline underline-offset-4 hover:text-blue-800"
                 >
-                  Cancel
+                  Change Email
                 </button>
-              </form>
-              <p className="mt-2 text-sm text-slate-500">
-                A verification link will be sent to the new email address. You must
-                verify it before the change takes effect.
-              </p>
+              )}
             </div>
-          )}
-          {!showChangeEmail && (
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() => setShowChangeEmail(true)}
-              className="text-sm text-blue-600 font-medium underline underline-offset-4 hover:text-blue-800"
-            >
-              Change Email
-            </button>
-          )}
+
+
+          </div>
 
           {message && (
             <div className="mt-4 p-3 rounded-md bg-green-50 text-green-800 text-sm">
@@ -270,6 +269,15 @@ export function Settings() {
               {error}
             </div>
           )}
+
+          <button
+            type="button"
+            disabled={loading}
+            onClick={handleSignOut}
+            className="w-full px-4 py-2 bg-red-600 text-white rounded-md font-medium disabled:opacity-60 hover:bg-red-700"
+          >
+            {loading ? 'Signing out...' : 'Sign Out'}
+          </button>
         </div>
       </div>
     </div>
