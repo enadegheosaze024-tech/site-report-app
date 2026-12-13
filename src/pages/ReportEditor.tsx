@@ -13,7 +13,11 @@
 // SyncBanner (global offline banner) + SyncBadge (per-record sync).
 // Zero-safe calc helpers from utils.ts.
 // formatDate from lib/utils.
+// Link for navigation.
+// useAuth for sign-out action.
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useAuth } from '@/hooks/useAuth';
 import { useOfflineDraft } from '@/hooks/useOfflineDraft';
 import { useReportEditor } from '@/hooks/useReportEditor';
 import { reportDraftStore, type SyncStatus } from '@/lib/idb';
@@ -53,6 +57,7 @@ const DRAFT_ID_PREFIX = STORAGE_KEYS.DRAFT_PREFIX.replace(':', '-');
 // global SyncBanner when offline and a per-record SyncBadge.
 // No links to the private cash ledger — ledger isolation rule.
 export function ReportEditor() {
+  const { signOut, loading: authLoading } = useAuth();
   const [data, setData] = useState<ReportFormData | null>(null);
   const [localId, setLocalId] = useState<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('synced');
@@ -146,14 +151,21 @@ export function ReportEditor() {
   // -------------------------------------------------------------------
   // UI Rendering
   // -------------------------------------------------------------------
-  // Shell: SyncBanner + page header with sync badge, then all report
-  // sections in a single scrollable column, plus a zero-safe totals strip.
+  // handleSignOut calls signOut from the auth store.
+  const handleSignOut = async () => {
+    await signOut();
+    // Redirect is handled by the auth listener in App.tsx / ProtectedRoute
+  };
+
+  // Shell: SyncBanner + page header with sync badge and navigation,
+  // then all report sections in a single scrollable column, plus a
+  // zero-safe totals strip.
   return (
     <div className="min-h-screen bg-slate-50 p-4 sm:p-6">
       <SyncBanner />
       <div className="max-w-4xl mx-auto space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-4">
-          <div>
+          <div className="flex-1">
             <h1 className="text-xl font-semibold text-slate-900">
               Daily Site Report
             </h1>
@@ -162,7 +174,23 @@ export function ReportEditor() {
               {data.project_name || 'Untitled Report'}
             </p>
           </div>
-          <SyncBadge status={syncStatus} />
+
+          <div className="flex items-center gap-3">
+            <Link
+              to="/settings"
+              className="text-sm font-medium text-slate-600 hover:text-slate-900"
+            >
+              Settings
+            </Link>
+            <button
+              onClick={handleSignOut}
+              disabled={authLoading}
+              className="px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50 rounded-md disabled:opacity-50 transition-colors"
+            >
+              {authLoading ? '...' : 'Sign Out'}
+            </button>
+            <SyncBadge status={syncStatus} />
+          </div>
         </div>
 
         <ReportHeader
