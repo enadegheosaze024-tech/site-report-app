@@ -27,6 +27,10 @@ interface AuthState {
   signOut: () => Promise<{ error: Error | null }>;
   refreshSession: () => Promise<void>;
   init: () => Subscription;
+  resetPassword: (email: string, options?: { redirectTo?: string }) => Promise<{ error: Error | null }>;
+  updatePassword: (password: string) => Promise<{ error: Error | null }>;
+  updateEmail: (email: string) => Promise<{ error: Error | null }>;
+  reauthenticate: (email: string, password: string) => Promise<{ error: Error | null }>;
 }
 
 // -------------------------------------------------------------------
@@ -74,6 +78,35 @@ export const useAuth = create<AuthState>((set) => ({
     } finally {
       set({ loading: false });
     }
+  },
+
+  resetPassword: async (email: string, options?: { redirectTo?: string }) => {
+    const callOptions: { redirectTo?: string; captchaToken?: string } = {};
+    if (options?.redirectTo !== undefined) {
+      callOptions.redirectTo = options.redirectTo;
+    }
+    const { error } = await supabase.auth.resetPasswordForEmail(email, callOptions);
+    return { error: error ?? null };
+  },
+
+  updatePassword: async (password: string) => {
+    const { error } = await supabase.auth.updateUser({ password });
+    return { error: error ?? null };
+  },
+
+  updateEmail: async (email: string) => {
+    const { error } = await supabase.auth.updateUser({ email });
+    return { error: error ?? null };
+  },
+
+  reauthenticate: async (email: string, password: string) => {
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
+    if (error) return { error: error ?? null };
+    set({ user: data.user ?? null, session: data.session ?? null });
+    return { error: null };
   },
 
   init: () => {

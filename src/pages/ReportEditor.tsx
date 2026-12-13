@@ -178,14 +178,14 @@ export function ReportEditor() {
           <div className="flex items-center gap-3">
             <Link
               to="/settings"
-              className="text-sm font-medium text-slate-600 hover:text-slate-900"
+              className="px-3 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 hover:text-slate-900 transition-colors"
             >
               Settings
             </Link>
             <button
               onClick={handleSignOut}
               disabled={authLoading}
-              className="px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50 rounded-md disabled:opacity-50 transition-colors"
+              className="px-3 py-1.5 text-sm font-medium text-red-600 bg-white border border-red-200 rounded-md hover:bg-red-50 hover:text-red-700 disabled:opacity-50 transition-colors"
             >
               {authLoading ? '...' : 'Sign Out'}
             </button>

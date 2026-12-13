@@ -11,6 +11,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { Login } from '@/pages/Login';
 import { ReportEditor } from '@/pages/ReportEditor';
 import { Settings } from '@/pages/Settings';
+import { ResetPassword } from '@/pages/ResetPassword';
 
 // -------------------------------------------------------------------
 // Protected Route Component
@@ -59,6 +60,10 @@ const router = createBrowserRouter([
         <Settings />
       </ProtectedRoute>
     ),
+  },
+  {
+    path: '/reset-password',
+    element: <ResetPassword />,
   },
   {
     path: '/report',
