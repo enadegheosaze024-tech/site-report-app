@@ -113,9 +113,10 @@ export async function exportReportToPDF(data: ReportFormData) {
   const url = URL.createObjectURL(pdfBlob);
   const link = document.createElement('a');
   link.setAttribute('href', url);
-  link.setAttribute('download', `report-${data.report_no}.pdf`);
+  link.setAttribute('download', `report-${data.report_no || 'draft'}.pdf`);
   console.log('Triggering download link');
   link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 100);
 }
 
 // -------------------------------------------------------------------
@@ -127,13 +128,13 @@ export async function exportReportToPDF(data: ReportFormData) {
 export async function shareReportPDF(data: ReportFormData) {
   const doc = buildReportPDF(data);
   const pdfBlob = await doc.output('blob');
-  const file = new File([pdfBlob], `report-${data.report_no}.pdf`, { type: 'application/pdf' });
+  const file = new File([pdfBlob], `report-${data.report_no || 'draft'}.pdf`, { type: 'application/pdf' });
 
   if (typeof navigator !== 'undefined' && 'share' in navigator) {
     try {
       await navigator.share({
-        title: `Daily Site Report — ${data.report_no}`,
-        text: `Daily Site Report for ${data.project_name}`,
+        title: `Daily Site Report — ${data.report_no || 'draft'}`,
+        text: `Daily Site Report for ${data.project_name || 'project'}`,
         files: [file],
       });
       return;
@@ -146,8 +147,9 @@ export async function shareReportPDF(data: ReportFormData) {
   const url = URL.createObjectURL(pdfBlob);
   const link = document.createElement('a');
   link.setAttribute('href', url);
-  link.setAttribute('download', `report-${data.report_no}.pdf`);
+  link.setAttribute('download', `report-${data.report_no || 'draft'}.pdf`);
   link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 100);
 }
 
 // -------------------------------------------------------------------
@@ -169,6 +171,7 @@ export function exportReportToCSV(data: ReportFormData) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.setAttribute('href', url);
-  link.setAttribute('download', `report-${data.report_no}.csv`);
+  link.setAttribute('download', `report-${data.report_no || 'draft'}.csv`);
   link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 100);
 }

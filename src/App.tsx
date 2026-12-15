@@ -11,6 +11,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { Login } from '@/pages/Login';
 import { ForgotPassword } from '@/pages/ForgotPassword';
 import { ReportEditor } from '@/pages/ReportEditor';
+import { ReportList } from '@/pages/ReportList';
 import { Settings } from '@/pages/Settings';
 import Ledger from '@/pages/Ledger';
 import { ResetPassword } from '@/pages/ResetPassword';
@@ -81,6 +82,14 @@ const router = createBrowserRouter([
     element: (
       <ProtectedRoute>
         <ReportEditor />
+      </ProtectedRoute>
+    ),
+  },
+  {
+    path: '/report/list',
+    element: (
+      <ProtectedRoute>
+        <ReportList />
       </ProtectedRoute>
     ),
   },

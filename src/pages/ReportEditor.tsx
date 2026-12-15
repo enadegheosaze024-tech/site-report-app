@@ -15,13 +15,16 @@
 // formatDate from lib/utils.
 // Link for navigation.
 // useAuth for sign-out action.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { useOfflineDraft } from '@/hooks/useOfflineDraft';
 import { useReportEditor } from '@/hooks/useReportEditor';
 import { useReportActions } from '@/hooks/useReportActions';
+import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import { reportDraftStore, type SyncStatus } from '@/lib/idb';
+import { supabase } from '@/lib/supabase';
+import { saveReportToSupabase } from '@/lib/reportSupabase';
 import { emptyReport, type ReportFormData } from '@/features/daily-report/types';
 import { STORAGE_KEYS } from '@/features/daily-report/constants';
 import { ReportHeader } from '@/features/daily-report/components/ReportHeader';
@@ -75,6 +78,14 @@ export function ReportEditor() {
     setLocalId,
     setData,
   });
+
+  const shortcuts = useMemo(() => ({
+    s: () => handleSaveReport(),
+    p: () => data && exportToPDF(),
+    n: () => newReport(),
+  }), [data, exportToPDF, newReport]);
+
+  useKeyboardShortcuts(shortcuts);
 
   // -------------------------------------------------------------------
   // Event Handlers (extracted to useReportEditor hook)
@@ -171,6 +182,22 @@ export function ReportEditor() {
     // Redirect is handled by the auth listener in App.tsx / ProtectedRoute
   };
 
+  const handleSaveReport = async () => {
+    if (!data) return;
+    setSyncStatus('pending');
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error('Not authenticated');
+      await saveReportToSupabase(data, user.id);
+      setSyncStatus('synced');
+      alert('Report saved to Supabase!');
+    } catch (err) {
+      console.error(err);
+      setSyncStatus('conflict');
+      alert('Failed to save report to Supabase.');
+    }
+  };
+
   // Shell: SyncBanner + page header with sync badge and navigation,
   // then all report sections in a single scrollable column, plus a
   // zero-safe totals strip.
@@ -204,20 +231,29 @@ export function ReportEditor() {
               {authLoading ? '...' : 'Sign Out'}
             </button>
             <button
+              onClick={handleSaveReport}
+              className="px-3 py-1.5 text-sm font-medium text-white bg-green-600 rounded-md hover:bg-green-700 transition-colors"
+            >
+              Save Report
+            </button>
+            <button
               onClick={exportToPDF}
-              className="px-3 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 hover:text-slate-900 transition-colors"
+              aria-label="Export PDF"
+              className="no-print px-3 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 hover:text-slate-900 transition-colors"
             >
               Export PDF
             </button>
             <button
               onClick={exportToCSV}
-              className="px-3 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 hover:text-slate-900 transition-colors"
+              aria-label="Export CSV"
+              className="no-print px-3 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 hover:text-slate-900 transition-colors"
             >
               Export CSV
             </button>
             <button
               onClick={sharePDF}
-              className="px-3 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 hover:text-slate-900 transition-colors no-print"
+              aria-label="Share PDF"
+              className="no-print px-3 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 hover:text-slate-900 transition-colors"
             >
               Share PDF
             </button>

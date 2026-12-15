@@ -21,6 +21,7 @@ import type {
 // Sections are kept separate so each child component owns its own slice.
 // All numeric fields default to zero-safe values (never null).
 export interface ReportFormData {
+  id?: string; // Database UUID, present after first save to Supabase
   project_name: string;
   location: string;
   report_no: string;

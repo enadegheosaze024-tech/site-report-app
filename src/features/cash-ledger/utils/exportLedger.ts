@@ -9,7 +9,7 @@ export interface LedgerTotals {
   netBalance: number;
 }
 
-export function exportLedgerToPDF(entries: LedgerEntry[], totals: LedgerTotals) {
+function buildLedgerPDF(entries: LedgerEntry[], totals: LedgerTotals) {
   const doc = new jsPDF();
 
   doc.setFontSize(18);
@@ -32,7 +32,38 @@ export function exportLedgerToPDF(entries: LedgerEntry[], totals: LedgerTotals) 
     ]),
   });
 
+  return doc;
+}
+
+export function exportLedgerToPDF(entries: LedgerEntry[], totals: LedgerTotals) {
+  const doc = buildLedgerPDF(entries, totals);
   doc.save('cash-ledger.pdf');
+}
+
+export async function shareLedgerPDF(entries: LedgerEntry[], totals: LedgerTotals) {
+  const doc = buildLedgerPDF(entries, totals);
+  const pdfBlob = await doc.output('blob');
+  const file = new File([pdfBlob], 'cash-ledger.pdf', { type: 'application/pdf' });
+
+  if (typeof navigator !== 'undefined' && 'share' in navigator) {
+    try {
+      await navigator.share({
+        title: 'Private Cash Ledger',
+        text: 'Private Cash Ledger Export',
+        files: [file],
+      });
+      return;
+    } catch {
+      // User cancelled or sharing failed — fall through to download.
+    }
+  }
+
+  // Fallback: regular download.
+  const url = URL.createObjectURL(pdfBlob);
+  const link = document.createElement('a');
+  link.setAttribute('href', url);
+  link.setAttribute('download', 'cash-ledger.pdf');
+  link.click();
 }
 
 export function exportLedgerToCSV(entries: LedgerEntry[]) {

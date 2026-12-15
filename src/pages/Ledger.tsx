@@ -1,28 +1,38 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { LedgerEntry } from '@/lib/types';
-import { exportLedgerToPDF, exportLedgerToCSV } from '@/features/cash-ledger/utils/exportLedger';
+import { exportLedgerToPDF, exportLedgerToCSV, shareLedgerPDF } from '@/features/cash-ledger/utils/exportLedger';
 import { Button } from '@/components/ui/Button';
-import { Download, FileText } from 'lucide-react';
+import { Download, FileText, Share2 } from 'lucide-react';
+import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 
 export default function Ledger() {
   const [entries] = useState<LedgerEntry[]>([]);
 
-  const totals = {
+  const totals = useMemo(() => ({
     totalIncome: entries.filter(e => e.type === 'INCOME').reduce((sum, e) => sum + e.amount, 0),
     totalExpense: entries.filter(e => e.type === 'EXPENSE').reduce((sum, e) => sum + e.amount, 0),
     netBalance: entries.reduce((sum, e) => e.type === 'INCOME' ? sum + e.amount : sum - e.amount, 0),
-  };
+  }), [entries]);
+
+  const shortcuts = useMemo(() => ({
+    p: () => exportLedgerToPDF(entries, totals),
+  }), [entries, totals]);
+
+  useKeyboardShortcuts(shortcuts);
 
   return (
     <div className="container mx-auto px-4 py-8">
       <div className="flex justify-between items-center mb-8">
         <h1 className="text-3xl font-bold">Private Cash Ledger</h1>
         <div className="flex gap-2">
-          <Button variant="outline" onClick={() => exportLedgerToCSV(entries)} aria-label="Export Ledger to CSV">
+          <Button variant="outline" onClick={() => exportLedgerToCSV(entries)} aria-label="Export Ledger to CSV" className="no-print">
             <Download className="mr-2 h-4 w-4" /> CSV
           </Button>
-          <Button onClick={() => exportLedgerToPDF(entries, totals)} aria-label="Export Ledger to PDF">
+          <Button onClick={() => exportLedgerToPDF(entries, totals)} aria-label="Export Ledger to PDF" className="no-print">
             <FileText className="mr-2 h-4 w-4" /> PDF
+          </Button>
+          <Button variant="outline" onClick={() => shareLedgerPDF(entries, totals)} aria-label="Share Ledger PDF" className="no-print">
+            <Share2 className="mr-2 h-4 w-4" /> Share
           </Button>
         </div>
       </div>
