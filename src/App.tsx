@@ -23,10 +23,18 @@ import { ResetPassword } from '@/pages/ResetPassword';
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
 
-  // Test-only bypass: skip auth when ?test-auth=1 is in the URL.
+  // Test-only bypass: skip auth when ?test-auth=1 is in the URL or set in sessionStorage.
   // This lets E2E tests reach protected routes without real Supabase auth.
-  const testAuth = typeof window !== 'undefined' &&
-    new URLSearchParams(window.location.search).get('test-auth') === '1';
+  const testAuth = typeof window !== 'undefined' && (
+    new URLSearchParams(window.location.search).get('test-auth') === '1' ||
+    sessionStorage.getItem('test-auth') === '1'
+  );
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('test-auth') === '1') {
+      sessionStorage.setItem('test-auth', '1');
+    }
+  }, []);
 
   if (loading && !testAuth) {
     return (
@@ -79,6 +87,14 @@ const router = createBrowserRouter([
   },
   {
     path: '/report',
+    element: (
+      <ProtectedRoute>
+        <ReportEditor />
+      </ProtectedRoute>
+    ),
+  },
+  {
+    path: '/report/:id',
     element: (
       <ProtectedRoute>
         <ReportEditor />

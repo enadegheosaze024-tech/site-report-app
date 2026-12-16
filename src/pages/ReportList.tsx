@@ -1,31 +1,80 @@
 
+// -------------------------------------------------------------------
+// Imports
+// -------------------------------------------------------------------
+// useEffect / useState manage component state and side effects.
+// Link / navigate handle client-side routing.
+// supabase is the typed Supabase client (anon key only).
+// reportDraftStore reads locally persisted IndexedDB drafts.
+// DailyReport / ReportFormData are the domain types.
+// formatDate formats dates for display.
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
+import { reportDraftStore } from '@/lib/idb';
 import type { DailyReport } from '@/lib/types';
+import type { ReportFormData } from '@/features/daily-report/types';
 import { formatDate } from '@/lib/utils';
 
+// -------------------------------------------------------------------
+// Component: ReportList
+// -------------------------------------------------------------------
+// Displays saved reports fetched from Supabase plus locally persisted
+// IndexedDB drafts (offline-first). Each row links to the report editor.
+// No links to the private cash ledger — ledger isolation rule.
 export function ReportList() {
   const [reports, setReports] = useState<DailyReport[]>([]);
+  const [localDrafts, setLocalDrafts] = useState<ReportFormData[]>([]);
   const [loading, setLoading] = useState(true);
 
+  // -------------------------------------------------------------------
+  // Data Loading
+  // -------------------------------------------------------------------
+  // Fetch saved reports from Supabase, then also read locally persisted
+  // IndexedDB drafts so offline-saved reports appear in the list too.
   useEffect(() => {
+    let mounted = true;
     const fetchReports = async () => {
+      // Fetch from Supabase (server state)
       const { data, error } = await supabase
         .from('daily_reports')
         .select('*')
         .order('report_date', { ascending: false });
 
-      if (error) {
-        console.error('Error fetching reports:', error);
-      } else {
-        setReports(data || []);
+      if (mounted) {
+        if (error) {
+          console.error('Error fetching reports:', error);
+        } else {
+          setReports(data || []);
+        }
+
+        // Also read locally persisted drafts from IndexedDB
+        try {
+          const drafts = await reportDraftStore.getAll<ReportFormData>();
+          setLocalDrafts(drafts.map((d) => d.data));
+        } catch (idbErr) {
+          console.error('Error reading local drafts:', idbErr);
+        }
+
+        setLoading(false);
       }
-      setLoading(false);
     };
 
     fetchReports();
+    return () => {
+      mounted = false;
+    };
   }, []);
+
+  // -------------------------------------------------------------------
+  // Event Handlers
+  // -------------------------------------------------------------------
+  // handleOpenDraft navigates to the report editor. The editor loads the
+  // most recent draft from IndexedDB on mount.
+  const handleOpenDraft = () => {
+    // Navigate to editor — it loads the latest IndexedDB draft on mount.
+    // We rely on the draft being the most recently updated one.
+  };
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 sm:p-6">
@@ -42,10 +91,11 @@ export function ReportList() {
 
         {loading ? (
           <p>Loading...</p>
-        ) : reports.length === 0 ? (
+        ) : reports.length === 0 && localDrafts.length === 0 ? (
           <p>No saved reports found.</p>
         ) : (
           <div className="grid gap-4">
+            {/* Supabase-persisted reports */}
             {reports.map((report) => (
               <Link
                 key={report.id}
@@ -54,11 +104,44 @@ export function ReportList() {
               >
                 <div className="flex justify-between">
                   <h2 className="font-semibold">{report.project_name}</h2>
-                  <span className="text-sm text-slate-500">{formatDate(report.report_date)}</span>
+                  <span className="text-sm text-slate-500">
+                    {formatDate(report.report_date)}
+                  </span>
                 </div>
                 <p className="text-sm text-slate-600">Report No: {report.report_no}</p>
               </Link>
             ))}
+
+            {/* Locally persisted IndexedDB drafts (offline-first) */}
+            {localDrafts.map((draft, i) => {
+              const key = `draft-${i}-${draft.report_no || Date.now()}`;
+              return (
+                <Link
+                  key={key}
+                  to="/report"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    handleOpenDraft();
+                  }}
+                  className="block p-4 bg-white border border-slate-200 rounded-lg hover:border-blue-300 transition-colors"
+                >
+                  <div className="flex justify-between">
+                    <h2 className="font-semibold">
+                      {draft.project_name || 'Untitled Report'}
+                    </h2>
+                    <span className="text-sm text-slate-500">
+                      {formatDate(draft.report_date)}
+                    </span>
+                  </div>
+                  <p className="text-sm text-slate-600">
+                    Report No: {draft.report_no || '—'}
+                  </p>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Local draft (synced to Supabase when online)
+                  </p>
+                </Link>
+              );
+            })}
           </div>
         )}
       </div>

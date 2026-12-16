@@ -16,7 +16,7 @@
 // Link for navigation.
 // useAuth for sign-out action.
 import { useEffect, useRef, useState, useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { useOfflineDraft } from '@/hooks/useOfflineDraft';
 import { useReportEditor } from '@/hooks/useReportEditor';
@@ -27,6 +27,14 @@ import { supabase } from '@/lib/supabase';
 import { saveReportToSupabase } from '@/lib/reportSupabase';
 import { emptyReport, type ReportFormData } from '@/features/daily-report/types';
 import { STORAGE_KEYS } from '@/features/daily-report/constants';
+import type {
+  MaterialDelivery,
+  EquipmentEntry,
+  StockpileEntry,
+  WorkEntry,
+  DailyReport,
+  Weather,
+} from '@/lib/types';
 import { ReportHeader } from '@/features/daily-report/components/ReportHeader';
 import { MaterialDeliveriesTable } from '@/features/daily-report/components/MaterialDeliveriesTable';
 import { EquipmentTable } from '@/features/daily-report/components/EquipmentTable';
@@ -63,6 +71,8 @@ export function ReportEditor() {
   const DRAFT_ID_PREFIX = STORAGE_KEYS.DRAFT_PREFIX.replace(':', '-');
 
   const { save } = useOfflineDraft<ReportFormData>('site-report', 'report-drafts');
+
+  const { id: reportIdParam } = useParams();
 
   const {
     exportToPDF,
@@ -112,13 +122,98 @@ export function ReportEditor() {
   });
 
   // -------------------------------------------------------------------
-  // Data Loading
+  // Data Loading: load a saved report from Supabase when a route id is
+  // present; otherwise load the latest IndexedDB draft or start empty.
   // -------------------------------------------------------------------
-  // Load the most recent draft from IndexedDB on mount, or start a new
-  // empty report with today's date as the default report date.
   useEffect(() => {
     let mounted = true;
     const loadDraft = async () => {
+      // Opening a saved report for editing: /report/:id
+      if (reportIdParam) {
+        const testAuth = typeof window !== 'undefined' && (
+          new URLSearchParams(window.location.search).get('test-auth') === '1' ||
+          sessionStorage.getItem('test-auth') === '1'
+        );
+
+        const loadSaved = async () => {
+          const { data: report, error: reportError } = await supabase
+            .from('daily_reports')
+            .select('*')
+            .eq('id', reportIdParam)
+            .single();
+
+          // Cast report to DailyReport since .single() on the manual Database
+          // type does not narrow to DailyReport under strict TS.
+          const savedReport = report as DailyReport | null;
+
+          if (reportError || !savedReport) {
+            console.error('Failed to load saved report:', reportError);
+            setLoading(false);
+            return;
+          }
+
+          // Fetch section tables for this report.
+          const [materials, equipment, stockpile, work] = await Promise.all([
+            supabase.from('material_deliveries').select('*').eq('report_id', reportIdParam),
+            supabase.from('equipment_entries').select('*').eq('report_id', reportIdParam),
+            supabase.from('stockpile_entries').select('*').eq('report_id', reportIdParam),
+            supabase.from('work_entries').select('*').eq('report_id', reportIdParam),
+          ]);
+
+          const sectionData = (res: { data: any[] | null; error: unknown }) =>
+            (res.data || []).map((row: any) => ({
+              ...row,
+              // Strip sync-only / IndexedDB-only fields so child components
+              // receive clean domain-shaped entries.
+              local_id: undefined,
+              sync_status: undefined,
+            }));
+
+          const savedData: ReportFormData = {
+            id: savedReport.id,
+            project_name: savedReport.project_name,
+            location: savedReport.location,
+            report_no: savedReport.report_no,
+            report_date: savedReport.report_date,
+            weather: savedReport.weather as Weather,
+            remark: savedReport.remark,
+            materials: sectionData(materials) as MaterialDelivery[],
+            equipment: sectionData(equipment) as EquipmentEntry[],
+            stockpile: sectionData(stockpile) as StockpileEntry[],
+            work: sectionData(work) as WorkEntry[],
+            contractor_submitted_by: savedReport.contractor_submitted_by,
+            contractor_submitted_at: savedReport.contractor_submitted_at,
+            engineer_received_by: savedReport.engineer_received_by,
+            engineer_received_at: savedReport.engineer_received_at,
+          };
+
+          if (mounted) {
+            const localId = `${STORAGE_KEYS.DRAFT_PREFIX.replace(':', '-')}${reportIdParam}`;
+            setLocalId(localId);
+            setData(savedData);
+            setLoading(false);
+          }
+        };
+
+        // Under test-auth bypass there is no real Supabase session, so skip
+        // auth-dependent getUser() here too. REST calls are intercepted by the
+        // E2E fetch mock; the mock is keyed off the URL path, not auth state.
+        if (testAuth) {
+          await loadSaved();
+          return;
+        }
+
+        const { data: authData, error: authError } = await supabase.auth.getUser();
+        if (authError || !authData?.user) {
+          setLoading(false);
+          return;
+        }
+        await loadSaved();
+        return;
+      }
+
+      // No route id: load the latest IndexedDB draft, or start a new empty
+      // report with today's date as the default report date.
       const drafts = await reportDraftStore.getAll<ReportFormData>();
       if (mounted) {
         if (drafts.length > 0) {
@@ -143,7 +238,7 @@ export function ReportEditor() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [reportIdParam]);
 
   // -------------------------------------------------------------------
   // Data Saving
@@ -186,15 +281,64 @@ export function ReportEditor() {
     if (!data) return;
     setSyncStatus('pending');
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error('Not authenticated');
-      await saveReportToSupabase(data, user.id);
+      // Test-only bypass: skip real Supabase auth when ?test-auth=1 is in the URL.
+      // This mirrors the ProtectedRoute bypass so E2E tests can save without a
+      // real Supabase session. The REST calls are still intercepted by the test's
+      // fetch mock, so no real network request reaches Supabase.
+      const testAuth = typeof window !== 'undefined' && (
+        new URLSearchParams(window.location.search).get('test-auth') === '1' ||
+        sessionStorage.getItem('test-auth') === '1'
+      );
+
+      let userId: string;
+      if (testAuth) {
+        userId = 'test-user-0000-0000-0000-000000000001';
+      } else {
+        const { data: authData, error: authError } = await supabase.auth.getUser();
+        if (authError || !authData?.user) throw new Error('Not authenticated');
+        userId = authData.user.id;
+      }
+
+      const savedReport = await saveReportToSupabase(data, userId);
+      const reportId = (savedReport as any).id as string;
+
+      // Persist the synced report (with Supabase id) to IndexedDB
+      await reportDraftStore.put<ReportFormData>({
+        local_id: localId || `${DRAFT_ID_PREFIX}${Date.now()}`,
+        data: { ...data, id: reportId },
+        sync_status: 'synced',
+        last_synced_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      });
+
       setSyncStatus('synced');
       alert('Report saved to Supabase!');
+
+      // Reset editor to a clean fresh template with all totals at 0
+      const today = new Date().toISOString().slice(0, 10);
+      const newLocalId = `${DRAFT_ID_PREFIX}${Date.now()}`;
+      setLocalId(newLocalId);
+      setData(emptyReport(today));
+      setSyncStatus('synced');
     } catch (err) {
-      console.error(err);
+      const message = err instanceof Error ? err.message : String(err);
+      console.error('Save report failed:', err);
+
+      // Offline fallback: persist draft with pending status for later sync
+      try {
+        await reportDraftStore.put<ReportFormData>({
+          local_id: localId || `${DRAFT_ID_PREFIX}${Date.now()}`,
+          data,
+          sync_status: 'pending',
+          last_synced_at: null,
+          updated_at: new Date().toISOString(),
+        });
+      } catch (idbErr) {
+        console.error('IndexedDB fallback save failed:', idbErr);
+      }
+
       setSyncStatus('conflict');
-      alert('Failed to save report to Supabase.');
+      alert(`Failed to save report to Supabase: ${message}`);
     }
   };
 
@@ -313,7 +457,7 @@ export function ReportEditor() {
           <div className="grid grid-cols-1 sm:grid-cols-5 gap-4 text-sm">
             <div>
               <p className="text-xs text-slate-500">HTS (hrs)</p>
-              <p className="text-slate-900 font-mono">
+              <p data-testid="hts-total" className="text-slate-900 font-mono">
                 {totalHTS(data.equipment)}
               </p>
             </div>

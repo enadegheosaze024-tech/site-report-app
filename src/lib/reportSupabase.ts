@@ -1,76 +1,108 @@
-
 import { supabase } from '@/lib/supabase';
 import type { ReportFormData } from '@/features/daily-report/types';
 import type { DailyReport } from '@/lib/types';
 
+// -------------------------------------------------------------------
+// saveReportToSupabase persists a ReportFormData to Supabase and its
+// related section tables (material_deliveries, equipment_entries,
+// stockpile_entries, work_entries).
+//
+// For a new report (data.id empty/undefined) the id column is omitted
+// from the upsert so Supabase generates a fresh UUID. Section rows are
+// inserted with only the columns the DB expects — we do NOT spread the
+// full item objects, which carry empty id/report_id/user_id placeholders
+// that would violate unique or FK constraints.
+// -------------------------------------------------------------------
 export async function saveReportToSupabase(
   data: ReportFormData,
   userId: string
 ): Promise<DailyReport> {
+  // -------------------------------------------------------------------
+  // Build upsert payload for daily_reports. Omit id for new reports so
+  // Supabase generates one. Pass existing id for updates.
+  // -------------------------------------------------------------------
+  const upsertPayload: Record<string, unknown> = {
+    user_id: userId,
+    project_name: data.project_name,
+    location: data.location,
+    report_no: data.report_no,
+    report_date: data.report_date,
+    weather: data.weather,
+    remark: data.remark,
+    contractor_submitted_by: data.contractor_submitted_by,
+    contractor_submitted_at: data.contractor_submitted_at,
+    engineer_received_by: data.engineer_received_by,
+    engineer_received_at: data.engineer_received_at,
+  };
+
+  if (data.id && data.id !== '') {
+    upsertPayload.id = data.id;
+  }
+
   const { data: report, error } = await supabase
     .from('daily_reports')
-    .upsert({
-      id: data.id,
-      user_id: userId,
-      project_name: data.project_name,
-      location: data.location,
-      report_no: data.report_no,
-      report_date: data.report_date,
-      weather: data.weather,
-      remark: data.remark,
-      contractor_submitted_by: data.contractor_submitted_by,
-      contractor_submitted_at: data.contractor_submitted_at,
-      engineer_received_by: data.engineer_received_by,
-      engineer_received_at: data.engineer_received_at,
-    } as any) // Cast as any to bypass strict type inference issues for now
+    .upsert(upsertPayload as any)
     .select()
     .single();
 
-  if (error || !report) throw error || new Error('Failed to save report');
+  if (error || !report) {
+    console.error('Supabase save report error:', error);
+    throw error || new Error('Failed to save report to Supabase');
+  }
 
-  const reportId = (report as any).id;
+  const reportId = (report as any).id as string;
 
-  // We also need to upsert the related tables.
-  // For simplicity, we can delete and re-insert or upsert all.
-  // Given this is a simple app, deleting and re-inserting is safer for now.
-
+  // -------------------------------------------------------------------
+  // Section tables: delete + re-insert all rows for this report.
+  // Only send DB columns, not the empty placeholder fields from form items.
+  // -------------------------------------------------------------------
   await supabase.from('material_deliveries').delete().eq('report_id', reportId);
   await supabase.from('material_deliveries').insert(
     data.materials.map((m, i) => ({
-      ...m,
       report_id: reportId,
       user_id: userId,
       sort_order: i,
+      material_name: m.material_name,
+      unit: m.unit,
+      quantity: m.quantity,
     })) as any
   );
 
   await supabase.from('equipment_entries').delete().eq('report_id', reportId);
   await supabase.from('equipment_entries').insert(
     data.equipment.map((e, i) => ({
-      ...e,
       report_id: reportId,
       user_id: userId,
       sort_order: i,
+      equipment_id: e.equipment_id,
+      category: e.category,
+      unit_no: e.unit_no,
+      hts: e.hts,
     })) as any
   );
 
   await supabase.from('stockpile_entries').delete().eq('report_id', reportId);
   await supabase.from('stockpile_entries').insert(
     data.stockpile.map((s, i) => ({
-      ...s,
       report_id: reportId,
       user_id: userId,
       sort_order: i,
+      material_name: s.material_name,
+      unit: s.unit,
+      quantity: s.quantity,
     })) as any
   );
 
   await supabase.from('work_entries').delete().eq('report_id', reportId);
   await supabase.from('work_entries').insert(
     data.work.map((w, i) => ({
-      ...w,
       report_id: reportId,
       user_id: userId,
       sort_order: i,
+      item_no: w.item_no,
+      work_description: w.work_description,
+      unit: w.unit,
+      quantity: w.quantity,
     })) as any
   );
 
