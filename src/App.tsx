@@ -126,6 +126,12 @@ const router = createBrowserRouter([
 function App() {
   const loading = useAuth((state) => state.loading);
 
+  // Test-only bypass: skip loading wait if ?test-auth=1 is in the URL
+  const testAuth = typeof window !== 'undefined' && (
+    new URLSearchParams(window.location.search).get('test-auth') === '1' ||
+    sessionStorage.getItem('test-auth') === '1'
+  );
+
   useEffect(() => {
     const subscription = useAuth.getState().init();
     return () => {
@@ -133,7 +139,7 @@ function App() {
     };
   }, []);
 
-  if (loading) {
+  if (loading && !testAuth) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
         <div className="text-slate-500 font-medium animate-pulse">Loading...</div>

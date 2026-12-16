@@ -22,6 +22,15 @@ test.describe('Save Report', () => {
     // The project name the GET list mock should return for this test.
     const projectName = expectedProjectName || 'Test Site Alpha';
 
+    // Stateful mock: remembers the last saved report so GET lookups reflect
+    // what was POSTed (including sign-off fields after a Save Sign-off).
+    let savedReport: any = {
+      id: 'test-report-id-0000-0000-0000-0000-000000000001',
+      project_name: projectName,
+      report_no: 'RPT-2026-001',
+      report_date: '2026-12-13',
+    };
+
     // Mock supabase REST APIs at the browser network level so the save flow
     // proceeds without a real Supabase session. The ?test-auth=1 bypass only
     // skips the login redirect in ProtectedRoute; it does not authenticate
@@ -34,6 +43,19 @@ test.describe('Save Report', () => {
       const method = route.request().method();
       const url = route.request().url();
 
+      // Only read the request body for POST requests (GETs have no body).
+      let body: any = {};
+      if (method === 'POST') {
+        const postData = route.request().postData();
+        if (postData) {
+          try {
+            body = JSON.parse(postData);
+          } catch {
+            body = {};
+          }
+        }
+      }
+
       if (method === 'DELETE') {
         await route.fulfill({
           status: 200,
@@ -43,17 +65,25 @@ test.describe('Save Report', () => {
         return;
       }
 
-      // POST /daily_reports (save) — return the saved report object.
+      // POST /daily_reports (save) — remember the saved report so subsequent
+      // GET /report/:id lookups return the same data (including sign-off fields).
       if (method === 'POST' && url.includes('/daily_reports')) {
+        savedReport = {
+          ...savedReport,
+          id: 'test-report-id-0000-0000-0000-0000-000000000001',
+          project_name: body.project_name ?? projectName,
+          report_no: body.report_no ?? savedReport.report_no,
+          report_date: body.report_date ?? savedReport.report_date,
+          remark: body.remark ?? savedReport.remark,
+          contractor_submitted_by: body.contractor_submitted_by ?? savedReport.contractor_submitted_by,
+          contractor_submitted_at: body.contractor_submitted_at ?? savedReport.contractor_submitted_at,
+          engineer_received_by: body.engineer_received_by ?? savedReport.engineer_received_by,
+          engineer_received_at: body.engineer_received_at ?? savedReport.engineer_received_at,
+        };
         await route.fulfill({
           status: 200,
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify([{
-            id: 'test-report-id-0000-0000-0000-0000-000000000001',
-            project_name: projectName,
-            report_no: 'RPT-2026-001',
-            report_date: '2026-12-13'
-          }]),
+          body: JSON.stringify([savedReport]),
         });
         return;
       }
@@ -63,17 +93,11 @@ test.describe('Save Report', () => {
       // saved report by id via /report/:id), return a single object instead of
       // an array, since Supabase's .single() expects one row.
       if (method === 'GET' && url.includes('/daily_reports')) {
-        const reportObj = {
-          id: 'test-report-id-0000-0000-0000-0000-000000000001',
-          project_name: projectName,
-          report_no: 'RPT-2026-001',
-          report_date: '2026-12-13'
-        };
         const isSingleLookup = url.includes('id=eq.');
         await route.fulfill({
           status: 200,
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(isSingleLookup ? reportObj : [reportObj]),
+          body: JSON.stringify(isSingleLookup ? savedReport : [savedReport]),
         });
         return;
       }
@@ -81,18 +105,16 @@ test.describe('Save Report', () => {
       await route.fulfill({
         status: 200,
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify([{
-          id: 'test-report-id-0000-0000-0000-0000-000000000001',
-          project_name: projectName,
-          report_no: 'RPT-2026-001',
-          report_date: '2026-12-13'
-        }]),
+        body: JSON.stringify([savedReport]),
       });
     });
 
     await page.goto('/report?test-auth=1');
     await page.waitForLoadState('networkidle');
     await expect(page.getByRole('heading', { name: /Daily Site Report/i })).toBeVisible();
+
+    // Auto-dismiss the "Report saved" alert so navigation isn't blocked.
+    page.on('dialog', (dialog) => dialog.accept());
   }
 
   // -------------------------------------------------------------------
@@ -129,8 +151,12 @@ test.describe('Save Report', () => {
     // Verify report appears in /report/list
     await page.goto('/report/list?test-auth=1');
     await page.waitForLoadState('networkidle');
+    // Use the Supabase report card's href (contains test-report-id) to
+    // distinguish it from the local IndexedDB draft card, which shares the same
+    // project name / report_no after auto-save persists header values to
+    // IndexedDB.
     await expect(
-      page.getByRole('link', { name: /Test Site Alpha/i })
+      page.locator('a[href*="test-report-id"]').filter({ hasText: /RPT-2026-001/ })
     ).toBeVisible();
   });
 
@@ -151,8 +177,10 @@ test.describe('Save Report', () => {
     await page.goto('/report/list?test-auth=1');
     await page.waitForLoadState('networkidle');
 
-    // Click the saved report card to reopen it
-    await page.getByRole('link', { name: /Test Site Beta/i }).click();
+    // Click the saved report card (Supabase card, identified by its href) to
+    // reopen it. The local IndexedDB draft card shares the same project name /
+    // report_no after auto-save, so match by href to avoid a strict-mode match.
+    await page.locator('a[href*="test-report-id"]').filter({ hasText: /RPT-2026-002/ }).click();
     await page.waitForLoadState('networkidle');
 
     // Wait for URL to update
@@ -168,7 +196,7 @@ test.describe('Save Report', () => {
     await expect(
       page.getByRole('heading', { name: /Daily Site Report/i })
     ).toBeVisible();
-    await expect(page.getByText('Test Site Beta')).toBeVisible();
+    await expect(page.getByText(/Test Site Beta/)).toBeVisible();
   });
 
   // -------------------------------------------------------------------
@@ -203,5 +231,44 @@ test.describe('Save Report', () => {
 
     // Report No field should be cleared
     await expect(page.locator('input[name="report_no"]')).toHaveValue('');
+  });
+
+  // -------------------------------------------------------------------
+  // Test: save sign-off is responsive and persists to Supabase
+  // -------------------------------------------------------------------
+  test('save sign-off persists contractor and engineer fields', async ({
+    page,
+  }) => {
+    await signInToReport({ page, expectedProjectName: 'Test Site Delta' });
+
+    await page.fill('input[name="project_name"]', 'Test Site Delta');
+    await page.fill('input[name="report_no"]', 'RPT-2026-004');
+
+    const savePromise = page.waitForResponse('**/rest/v1/daily_reports*');
+    await page.getByRole('button', { name: /Save Report/i }).click();
+    await savePromise;
+
+    // Reopen the saved report directly by its known id (from the mock).
+    await page.goto('/report/test-report-id-0000-0000-0000-000000000001?test-auth=1');
+    await page.waitForLoadState('networkidle');
+
+    // Verify editor loaded with the saved project name
+    await expect(page.getByRole('heading', { name: /Daily Site Report/i })).toBeVisible();
+    await expect(page.getByText(/Test Site Delta/)).toBeVisible();
+
+    // Fill sign-off fields
+    await page.fill('input[name="contractor_submitted_by"]', 'John Contractor');
+    await page.fill('input[name="engineer_received_by"]', 'Jane Engineer');
+
+    const savePromise2 = page.waitForResponse('**/rest/v1/daily_reports*');
+    await page.getByRole('button', { name: /Save Sign-off/i }).click();
+    await savePromise2;
+
+    // Reopen again and verify sign-off fields persisted
+    await page.goto('/report/test-report-id-0000-0000-0000-000000000001?test-auth=1');
+    await page.waitForLoadState('networkidle');
+
+    await expect(page.locator('input[name="contractor_submitted_by"]')).toHaveValue('John Contractor');
+    await expect(page.locator('input[name="engineer_received_by"]')).toHaveValue('Jane Engineer');
   });
 });

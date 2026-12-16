@@ -5,12 +5,16 @@
 create table daily_reports (
   id uuid primary key default gen_random_uuid(),
   user_id uuid references auth.users not null,
+  project_name text not null default '',
+  location text not null default '',
+  report_no text not null default '',
   report_date date not null,
-  contractor_name text not null default '',
-  engineer_name text not null default '',
-  hts numeric not null default 0,
   weather text not null check (weather in ('SUNNY','CLOUDY','WINDY','RAIN')),
-  notes text not null default '',
+  remark text,
+  contractor_submitted_by text,
+  contractor_submitted_at timestamptz,
+  engineer_received_by text,
+  engineer_received_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -19,9 +23,10 @@ create table material_deliveries (
   id uuid primary key default gen_random_uuid(),
   user_id uuid references auth.users not null,
   report_id uuid references daily_reports(id) on delete cascade not null,
-  item_name text not null default '',
-  quantity numeric not null default 0,
+  sort_order integer not null default 0,
+  material_name text not null default '',
   unit text not null default '',
+  quantity numeric not null default 0,
   created_at timestamptz not null default now()
 );
 
@@ -29,8 +34,11 @@ create table equipment_entries (
   id uuid primary key default gen_random_uuid(),
   user_id uuid references auth.users not null,
   report_id uuid references daily_reports(id) on delete cascade not null,
-  equipment_name text not null default '',
-  hours numeric not null default 0,
+  sort_order integer not null default 0,
+  equipment_id text not null default '',
+  category text not null default '',
+  unit_no text not null default '',
+  hts numeric not null default 0,
   created_at timestamptz not null default now()
 );
 
@@ -38,9 +46,10 @@ create table stockpile_entries (
   id uuid primary key default gen_random_uuid(),
   user_id uuid references auth.users not null,
   report_id uuid references daily_reports(id) on delete cascade not null,
+  sort_order integer not null default 0,
   material_name text not null default '',
-  quantity numeric not null default 0,
   unit text not null default '',
+  quantity numeric not null default 0,
   created_at timestamptz not null default now()
 );
 
@@ -48,9 +57,11 @@ create table work_entries (
   id uuid primary key default gen_random_uuid(),
   user_id uuid references auth.users not null,
   report_id uuid references daily_reports(id) on delete cascade not null,
-  description text not null default '',
-  quantity numeric not null default 0,
+  sort_order integer not null default 0,
+  item_no integer not null default 0,
+  work_description text not null default '',
   unit text not null default '',
+  quantity numeric not null default 0,
   created_at timestamptz not null default now()
 );
 

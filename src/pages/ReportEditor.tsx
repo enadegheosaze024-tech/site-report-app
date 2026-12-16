@@ -449,6 +449,7 @@ export function ReportEditor() {
             engineer_received_at: data.engineer_received_at,
           }}
           onChange={onSignOffChange}
+          onSave={handleSaveReport}
         />
 
         {/* Totals strip */}

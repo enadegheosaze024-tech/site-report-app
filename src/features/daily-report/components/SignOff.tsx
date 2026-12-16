@@ -5,7 +5,7 @@
 // z (Zod) for schema validation.
 // react-hook-form for form handling.
 // Input shared UI primitive.
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { useForm } from 'react-hook-form';
 import { cn } from '@/lib/utils';
@@ -41,6 +41,7 @@ interface SignOffProps {
     engineer_received_at: string | null;
   };
   onChange: (partial: Partial<SignOffForm>) => void;
+  onSave: () => Promise<void>;
 }
 
 // -------------------------------------------------------------------
@@ -51,12 +52,13 @@ interface SignOffProps {
 //   - Contractor submission: submitted by + submitted at
 //   - Engineer receipt: received by + received at
 // Uses react-hook-form + Zod for validation; changes bubble up via onChange.
-export const SignOff: React.FC<SignOffProps> = ({ data, onChange }) => {
+export const SignOff: React.FC<SignOffProps> = ({ data, onChange, onSave }) => {
   const [submitting, setSubmitting] = useState(false);
 
   const {
     register,
     handleSubmit,
+    watch,
     formState: { errors },
     reset,
   } = useForm<SignOffForm>({
@@ -80,13 +82,33 @@ export const SignOff: React.FC<SignOffProps> = ({ data, onChange }) => {
     });
   }, [data, reset]);
 
+  // Keep parent data in sync with react-hook-form's internal state on every
+  // change so Save Report always sends the latest sign-off values (not only
+  // the values captured when "Save Sign-off" was clicked). The first watch
+  // call fires during initial load, so it is skipped via a ref flag.
+  const isFirstLoad = useRef(true);
+  useEffect(() => {
+    const subscription = watch(values => {
+      if (isFirstLoad.current) {
+        isFirstLoad.current = false;
+        return;
+      }
+      onChange(values);
+    });
+    return () => subscription.unsubscribe();
+  }, [watch, onChange]);
+
   const onSubmit = useCallback(
-    (values: SignOffForm) => {
+    async (values: SignOffForm) => {
       setSubmitting(true);
       onChange(values);
-      setSubmitting(false);
+      try {
+        await onSave();
+      } finally {
+        setSubmitting(false);
+      }
     },
-    [onChange]
+    [onChange, onSave]
   );
 
   return (

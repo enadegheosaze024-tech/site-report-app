@@ -8,7 +8,7 @@
 // Button, Input, Select shared UI primitives.
 // SyncBadge sync-status indicator.
 // Weather options list from constants.
-import React, { useCallback } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { z } from 'zod';
 import { useForm } from 'react-hook-form';
 import { Button } from '@/components/ui/Button';
@@ -63,6 +63,7 @@ export const ReportHeader: React.FC<ReportHeaderProps> = ({
   const {
     register,
     handleSubmit,
+    watch,
     formState: { errors },
     reset,
   } = useForm<ReportHeaderForm>({
@@ -92,6 +93,22 @@ export const ReportHeader: React.FC<ReportHeaderProps> = ({
     },
     [onChange]
   );
+
+  // Keep parent data in sync with react-hook-form's internal state on every
+  // change so Save Report always sends the latest header values (not only the
+  // values captured when "Save Header" was clicked). The first watch call
+  // fires during initial load, so it is skipped via a ref flag.
+  const isFirstLoad = useRef(true);
+  useEffect(() => {
+    const subscription = watch(values => {
+      if (isFirstLoad.current) {
+        isFirstLoad.current = false;
+        return;
+      }
+      onChange(values);
+    });
+    return () => subscription.unsubscribe();
+  }, [watch, onChange]);
 
   return (
     <section className="space-y-4">
