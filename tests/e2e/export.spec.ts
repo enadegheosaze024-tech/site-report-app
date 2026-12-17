@@ -19,25 +19,29 @@ import * as fs from 'fs';
 // -------------------------------------------------------------------
 test.describe('Export / Print', () => {
   // -------------------------------------------------------------------
-  // Helper: sign in as a pre-created confirmed user, land on report
+  // Helper: sign in, create/save report, and go to list page
   // -------------------------------------------------------------------
-  async function signInToReport({ page }: { page: import('@playwright/test').Page }) {
-    // Test-only auth bypass — skips real Supabase sign-in and goes straight
-    // to the report editor so export tests aren't blocked by auth setup.
+  async function saveAndListReport({ page }: { page: import('@playwright/test').Page }) {
     await page.goto('/report?test-auth=1');
     await page.waitForLoadState('networkidle');
-    await expect(page.getByRole('heading', { name: /Daily Site Report/i })).toBeVisible();
+    await page.fill('input[name="project_name"]', 'Test Export Site');
+    await page.fill('input[name="report_no"]', '1');
+    await page.getByRole('button', { name: /Save Report/i }).click();
+    await page.waitForLoadState('networkidle');
+    await page.goto('/report/list');
+    await page.waitForLoadState('networkidle');
   }
 
   // -------------------------------------------------------------------
   // Test: PDF export downloads
   // -------------------------------------------------------------------
   test('PDF export downloads', async ({ page }) => {
-    await signInToReport({ page });
+    await saveAndListReport({ page });
 
-    // Click Export PDF and wait for download
+    // Click Export PDF icon and wait for download
     const downloadPromise = page.waitForEvent('download', { timeout: 60000 });
-    await page.getByRole('button', { name: /Export PDF/i }).click();
+    // Find the row, then click the export PDF button (aria-label="Export PDF")
+    await page.locator('div:has-text("Test Export Site")').getByRole('button', { name: /Export PDF/i }).click();
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toMatch(/\.pdf$/);
   });
@@ -46,12 +50,13 @@ test.describe('Export / Print', () => {
   // Test: CSV export downloads
   // -------------------------------------------------------------------
   test('CSV export downloads', async ({ page }) => {
-    await signInToReport({ page });
+    await saveAndListReport({ page });
 
     const downloadPromise = page.waitForEvent('download');
-    // Use force: true because on mobile viewport the button can be
-    // overlapped by neighboring header elements (e.g. Save Report).
-    await page.getByRole('button', { name: /Export CSV/i }).click({ force: true });
+    await page
+      .locator('div:has-text("Test Export Site")')
+      .getByRole('button', { name: /Export CSV/i })
+      .click({ force: true });
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toMatch(/\.csv$/);
   });
@@ -60,10 +65,12 @@ test.describe('Export / Print', () => {
   // Test: PDF contains all report sections (fill data then export)
   // -------------------------------------------------------------------
   test('PDF contains all report sections', async ({ page }) => {
-    await signInToReport({ page });
+    await page.goto('/report?test-auth=1');
+    await page.waitForLoadState('networkidle');
 
     // Fill header fields
     await page.fill('input[name="project_name"]', 'Test Site Alpha');
+    await page.fill('input[name="report_no"]', '1');
     await page.fill('input[name="report_date"]', '2026-12-13');
     await page.selectOption('select[name="weather"]', 'SUNNY');
 
@@ -79,9 +86,17 @@ test.describe('Export / Print', () => {
     await page.fill('input[name="equipment_id"]', 'Excavator');
     await page.fill('input[name="hts"]', '8');
 
-    // Click Export PDF and wait for download
+    // Save, then export from the Saved Reports list
+    await page.getByRole('button', { name: /Save Report/i }).click();
+    await page.waitForLoadState('networkidle');
+    await page.goto('/report/list');
+    await page.waitForLoadState('networkidle');
+
     const downloadPromise = page.waitForEvent('download');
-    await page.getByRole('button', { name: /Export PDF/i }).click();
+    await page
+      .locator('div:has-text("Test Site Alpha")')
+      .getByRole('button', { name: /Export PDF/i })
+      .click();
     const download = await downloadPromise;
 
     // Verify the downloaded file is a valid PDF (starts with %PDF header)
@@ -98,23 +113,40 @@ test.describe('Export / Print', () => {
   // Test: CSV row counts match entered data
   // -------------------------------------------------------------------
   test('CSV row counts match entered data', async ({ page }) => {
-    await signInToReport({ page });
+    await page.goto('/report?test-auth=1');
+    await page.waitForLoadState('networkidle');
+
+    // Add project name so locator works
+    await page.fill('input[name="project_name"]', 'Test CSV Site');
+    await page.fill('input[name="report_no"]', '1');
 
     // Add two materials
     await page.getByRole('button', { name: /Add material/i }).click();
     await page.fill('input[name="material_name"]', 'Cement');
+    await page.fill('input[name="quantity"]', '10');
+    await page.fill('input[name="unit"]', 'bags');
 
     await page.getByRole('button', { name: /Add material/i }).click();
-    await page.fill('input[name="material_name"]', 'Rebar');
+    await page.locator('input[name="material_name"]').last().fill('Rebar');
+    await page.locator('input[name="quantity"]').last().fill('5');
+    await page.locator('input[name="unit"]').last().fill('pcs');
 
     // Add one equipment row
     await page.getByRole('button', { name: /Add equipment/i }).click();
     await page.fill('input[name="equipment_id"]', 'Excavator');
+    await page.fill('input[name="hts"]', '8');
+
+    // Save, then export CSV from the Saved Reports list
+    await page.getByRole('button', { name: /Save Report/i }).click();
+    await page.waitForLoadState('networkidle');
+    await page.goto('/report/list');
+    await page.waitForLoadState('networkidle');
 
     const downloadPromise = page.waitForEvent('download');
-    // Use force: true because on mobile viewport the button can be
-    // overlapped by neighboring header elements (e.g. Save Report).
-    await page.getByRole('button', { name: /Export CSV/i }).click({ force: true });
+    await page
+      .locator('div:has-text("Test CSV Site")')
+      .getByRole('button', { name: /Export CSV/i })
+      .click({ force: true });
     const download = await downloadPromise;
 
     expect(download.suggestedFilename()).toMatch(/\.csv$/);
@@ -124,7 +156,8 @@ test.describe('Export / Print', () => {
   // Test: Cmd/Ctrl+P keyboard shortcut triggers PDF export
   // -------------------------------------------------------------------
   test('Cmd/Ctrl+P shortcut triggers PDF export', async ({ page }) => {
-    await signInToReport({ page });
+    await page.goto('/report?test-auth=1');
+    await page.waitForLoadState('networkidle');
 
     const downloadPromise = page.waitForEvent('download');
     await page.press('body', 'Meta+p'); // Cmd+P on macOS, Ctrl+P on Windows/Linux

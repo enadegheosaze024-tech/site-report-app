@@ -108,3 +108,78 @@ export async function saveReportToSupabase(
 
   return report as unknown as DailyReport;
 }
+
+// -------------------------------------------------------------------
+// deleteReportFromSupabase removes a daily_reports row. The section
+// tables (material_deliveries, equipment_entries, stockpile_entries,
+// work_entries) have ON DELETE CASCADE FKs so they are cleaned up
+// automatically by Postgres.
+// -------------------------------------------------------------------
+export async function deleteReportFromSupabase(reportId: string): Promise<void> {
+  const { error } = await supabase
+    .from('daily_reports')
+    .delete()
+    .eq('id', reportId);
+
+  if (error) {
+    console.error('Supabase delete report error:', error);
+    throw error;
+  }
+}
+
+// -------------------------------------------------------------------
+// fetchReportSections loads all child rows for a single report so the
+// caller can reconstruct a full ReportFormData (needed for export/share
+// from the Saved Reports list, where only the header row is in state).
+// -------------------------------------------------------------------
+export async function fetchReportSections(
+  reportId: string
+): Promise<Pick<ReportFormData, 'materials' | 'equipment' | 'stockpile' | 'work'>> {
+  const [materials, equipment, stockpile, work] = await Promise.all([
+    supabase.from('material_deliveries').select('*').eq('report_id', reportId).order('sort_order'),
+    supabase.from('equipment_entries').select('*').eq('report_id', reportId).order('sort_order'),
+    supabase.from('stockpile_entries').select('*').eq('report_id', reportId).order('sort_order'),
+    supabase.from('work_entries').select('*').eq('report_id', reportId).order('sort_order'),
+  ]);
+
+  return {
+    materials: (materials.data ?? []).map((r: any) => ({
+      id: r.id as string,
+      report_id: r.report_id as string,
+      user_id: r.user_id as string,
+      sort_order: r.sort_order as number,
+      material_name: r.material_name as string,
+      unit: r.unit as string,
+      quantity: r.quantity as number,
+    })),
+    equipment: (equipment.data ?? []).map((r: any) => ({
+      id: r.id as string,
+      report_id: r.report_id as string,
+      user_id: r.user_id as string,
+      sort_order: r.sort_order as number,
+      equipment_id: r.equipment_id as string,
+      category: r.category as string,
+      unit_no: r.unit_no as string,
+      hts: r.hts as number,
+    })),
+    stockpile: (stockpile.data ?? []).map((r: any) => ({
+      id: r.id as string,
+      report_id: r.report_id as string,
+      user_id: r.user_id as string,
+      sort_order: r.sort_order as number,
+      material_name: r.material_name as string,
+      unit: r.unit as string,
+      quantity: r.quantity as number,
+    })),
+    work: (work.data ?? []).map((r: any) => ({
+      id: r.id as string,
+      report_id: r.report_id as string,
+      user_id: r.user_id as string,
+      sort_order: r.sort_order as number,
+      item_no: r.item_no as number,
+      work_description: r.work_description as string,
+      unit: r.unit as string,
+      quantity: r.quantity as number,
+    })),
+  };
+}

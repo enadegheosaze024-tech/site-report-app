@@ -76,8 +76,6 @@ export function ReportEditor() {
 
   const {
     exportToPDF,
-    exportToCSV,
-    sharePDF,
     forceSync,
     newReport,
   } = useReportActions({
@@ -330,6 +328,7 @@ export function ReportEditor() {
       setSyncStatus('synced');
       alert('Report saved to Supabase!');
 
+      console.log('Resetting editor to empty report.');
       // Reset editor to a clean fresh template with all totals at 0
       const today = new Date().toISOString().slice(0, 10);
       const newLocalId = `${DRAFT_ID_PREFIX}${Date.now()}`;
@@ -405,27 +404,6 @@ export function ReportEditor() {
               className="px-3 py-1.5 text-sm font-medium text-white bg-green-600 rounded-md hover:bg-green-700 transition-colors"
             >
               Save Report
-            </button>
-            <button
-              onClick={exportToPDF}
-              aria-label="Export PDF"
-              className="no-print px-3 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 hover:text-slate-900 transition-colors"
-            >
-              Export PDF
-            </button>
-            <button
-              onClick={exportToCSV}
-              aria-label="Export CSV"
-              className="no-print px-3 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 hover:text-slate-900 transition-colors"
-            >
-              Export CSV
-            </button>
-            <button
-              onClick={sharePDF}
-              aria-label="Share PDF"
-              className="no-print px-3 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 hover:text-slate-900 transition-colors"
-            >
-              Share PDF
             </button>
             <SyncBadge status={syncStatus} />
           </div>

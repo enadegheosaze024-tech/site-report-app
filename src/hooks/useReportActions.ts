@@ -50,9 +50,9 @@ export function useReportActions({
   // -------------------------------------------------------------------
   // Export: CSV
   // -------------------------------------------------------------------
-  const exportToCSV = useCallback(() => {
+  const exportToCSV = useCallback(async () => {
     if (data === null) return;
-    exportReportToCSV(data);
+    await exportReportToCSV(data);
   }, [data]);
 
   // -------------------------------------------------------------------

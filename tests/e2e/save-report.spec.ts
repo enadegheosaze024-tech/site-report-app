@@ -154,12 +154,13 @@ test.describe('Save Report', () => {
     // Verify report appears in /report/list
     await page.goto('/report/list?test-auth=1');
     await page.waitForLoadState('networkidle');
-    // Use the Supabase report card's href (contains test-report-id) to
-    // distinguish it from the local IndexedDB draft card, which shares the same
-    // project name / report_no after auto-save persists header values to
-    // IndexedDB.
+    // Target the specific Supabase report card div, excluding local drafts
+    // which share the same project name/report_no but have "Local draft" text.
     await expect(
-      page.locator('a[href*="test-report-id"]').filter({ hasText: /RPT-2026-001/ })
+      page
+        .locator('div.p-4.bg-white')
+        .filter({ hasText: 'RPT-2026-001' })
+        .filter({ hasNotText: 'Local draft' })
     ).toBeVisible();
   });
 
@@ -180,10 +181,14 @@ test.describe('Save Report', () => {
     await page.goto('/report/list?test-auth=1');
     await page.waitForLoadState('networkidle');
 
-    // Click the saved report card (Supabase card, identified by its href) to
-    // reopen it. The local IndexedDB draft card shares the same project name /
-    // report_no after auto-save, so match by href to avoid a strict-mode match.
-    await page.locator('a[href*="test-report-id"]').filter({ hasText: /RPT-2026-002/ }).click();
+    // Click the edit button within the specific Supabase report card,
+    // excluding local drafts.
+    await page
+      .locator('div.p-4.bg-white')
+      .filter({ hasText: 'RPT-2026-002' })
+      .filter({ hasNotText: 'Local draft' })
+      .getByRole('button', { name: /Edit report/i })
+      .click();
     await page.waitForLoadState('networkidle');
 
     // Wait for URL to update

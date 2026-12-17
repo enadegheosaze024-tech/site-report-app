@@ -23,7 +23,7 @@ export type SyncStatus = 'synced' | 'pending' | 'conflict';
 //   last_synced_at  : ISO timestamp of last successful sync (null if never)
 //   data            : the draft payload
 //   updated_at      : ISO timestamp of last modification
-interface DraftRecord<T> {
+export interface DraftRecord<T> {
   local_id: string;
   sync_status: SyncStatus;
   last_synced_at: string | null;

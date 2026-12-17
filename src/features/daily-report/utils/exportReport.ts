@@ -120,26 +120,31 @@ export async function exportReportToPDF(data: ReportFormData) {
 }
 
 // -------------------------------------------------------------------
-// Export: PDF to Blob (for navigator.share fallback)
+// Export: PDF (share via navigator.share, fallback to download)
 // -------------------------------------------------------------------
-// Returns the PDF as a Blob so it can be shared via the Web Share API
-// on mobile. Falls through to a regular download if sharing is not
-// supported or fails.
+// Generates the PDF and attempts to share it via the Web Share API.
+// Falls through to a regular download if sharing is not supported,
+// fails, or is cancelled.
 export async function shareReportPDF(data: ReportFormData) {
   const doc = buildReportPDF(data);
   const pdfBlob = await doc.output('blob');
   const file = new File([pdfBlob], `report-${data.report_no || 'draft'}.pdf`, { type: 'application/pdf' });
 
-  if (typeof navigator !== 'undefined' && 'share' in navigator) {
+  // Web Share API requires a secure context (HTTPS or localhost) and
+  // user activation.
+  if (typeof navigator !== 'undefined' && 'share' in navigator && navigator.canShare && navigator.canShare({ files: [file] })) {
     try {
+      // Small delay to ensure event loop handling
+      await new Promise(resolve => setTimeout(resolve, 200));
       await navigator.share({
+        files: [file],
         title: `Daily Site Report — ${data.report_no || 'draft'}`,
         text: `Daily Site Report for ${data.project_name || 'project'}`,
-        files: [file],
       });
       return;
-    } catch {
-      // User cancelled or sharing failed — fall through to download.
+    } catch (err) {
+      console.error('Sharing failed:', err);
+      // Fall through to download if sharing fails or is aborted.
     }
   }
 
@@ -157,7 +162,7 @@ export async function shareReportPDF(data: ReportFormData) {
 // -------------------------------------------------------------------
 // Flat rows per section: Type, Name/Desc, Unit, Qty/HTS.
 // Zero-safe: empty sections yield zero rows (header only).
-export function exportReportToCSV(data: ReportFormData) {
+export async function exportReportToCSV(data: ReportFormData) {
   const headers = ['Type', 'Name/Desc', 'Unit', 'Qty/HTS'];
   const rows = [
     ...data.materials.map(m => ['Material', m.material_name, m.unit, m.quantity]),
@@ -168,6 +173,54 @@ export function exportReportToCSV(data: ReportFormData) {
 
   const csvContent = [headers, ...rows].map(e => e.join(',')).join('\n');
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.setAttribute('href', url);
+  link.setAttribute('download', `report-${data.report_no || 'draft'}.csv`);
+  link.click();
+  // Wait longer to ensure the download starts in headless environments
+  await new Promise(resolve => setTimeout(resolve, 500));
+  URL.revokeObjectURL(url);
+}
+
+// -------------------------------------------------------------------
+// Export: CSV (share via navigator.share, fallback to download)
+// -------------------------------------------------------------------
+// Builds the same CSV as exportReportToCSV, then attempts to share via the
+// Web Share API. Falls through to a regular download if sharing is not
+// supported, fails, or is cancelled.
+export async function shareReportCSV(data: ReportFormData) {
+  const headers = ['Type', 'Name/Desc', 'Unit', 'Qty/HTS'];
+  const rows = [
+    ...data.materials.map(m => ['Material', m.material_name, m.unit, m.quantity]),
+    ...data.equipment.map(e => ['Equipment', e.equipment_id, 'hrs', e.hts]),
+    ...data.stockpile.map(s => ['Stockpile', s.material_name, s.unit, s.quantity]),
+    ...data.work.map(w => ['Work', w.work_description, w.unit, w.quantity]),
+  ];
+
+  const csvContent = [headers, ...rows].map(e => e.join(',')).join('\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const file = new File([blob], `report-${data.report_no || 'draft'}.csv`, { type: 'text/csv' });
+
+  // Web Share API requires a secure context (HTTPS or localhost) and
+  // user activation.
+  if (typeof navigator !== 'undefined' && 'share' in navigator && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      // Small delay to ensure event loop handling
+      await new Promise(resolve => setTimeout(resolve, 200));
+      await navigator.share({
+        files: [file],
+        title: `Daily Site Report — ${data.report_no || 'draft'}`,
+        text: `Daily Site Report for ${data.project_name || 'project'}`,
+      });
+      return;
+    } catch (err) {
+      console.error('Sharing failed:', err);
+      // Fall through to download if sharing fails or is aborted.
+    }
+  }
+
+  // Fallback: regular download.
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.setAttribute('href', url);
