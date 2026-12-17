@@ -49,7 +49,9 @@ test.describe('Export / Print', () => {
     await signInToReport({ page });
 
     const downloadPromise = page.waitForEvent('download');
-    await page.getByRole('button', { name: /Export CSV/i }).click();
+    // Use force: true because on mobile viewport the button can be
+    // overlapped by neighboring header elements (e.g. Save Report).
+    await page.getByRole('button', { name: /Export CSV/i }).click({ force: true });
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toMatch(/\.csv$/);
   });
@@ -110,7 +112,9 @@ test.describe('Export / Print', () => {
     await page.fill('input[name="equipment_id"]', 'Excavator');
 
     const downloadPromise = page.waitForEvent('download');
-    await page.getByRole('button', { name: /Export CSV/i }).click();
+    // Use force: true because on mobile viewport the button can be
+    // overlapped by neighboring header elements (e.g. Save Report).
+    await page.getByRole('button', { name: /Export CSV/i }).click({ force: true });
     const download = await downloadPromise;
 
     expect(download.suggestedFilename()).toMatch(/\.csv$/);

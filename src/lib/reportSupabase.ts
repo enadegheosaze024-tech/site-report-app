@@ -41,7 +41,7 @@ export async function saveReportToSupabase(
 
   const { data: report, error } = await supabase
     .from('daily_reports')
-    .upsert(upsertPayload as any)
+    .upsert(upsertPayload as any, { onConflict: 'user_id,report_no' })
     .select()
     .single();
 

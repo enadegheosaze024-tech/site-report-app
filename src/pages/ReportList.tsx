@@ -9,7 +9,7 @@
 // DailyReport / ReportFormData are the domain types.
 // formatDate formats dates for display.
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { reportDraftStore } from '@/lib/idb';
 import type { DailyReport } from '@/lib/types';
@@ -26,6 +26,7 @@ export function ReportList() {
   const [reports, setReports] = useState<DailyReport[]>([]);
   const [localDrafts, setLocalDrafts] = useState<ReportFormData[]>([]);
   const [loading, setLoading] = useState(true);
+  const navigate = useNavigate();
 
   // -------------------------------------------------------------------
   // Data Loading
@@ -35,11 +36,36 @@ export function ReportList() {
   useEffect(() => {
     let mounted = true;
     const fetchReports = async () => {
-      // Fetch from Supabase (server state)
-      const { data, error } = await supabase
+      // Under test-auth bypass there is no real Supabase session, so auth.uid()
+      // is null and RLS would filter out every row. Fall back to the same
+      // hardcoded test user id used when saving (see ReportEditor.handleSaveReport).
+      // With a real session, read the authenticated user's id so RLS and the
+      // explicit filter agree.
+      const testAuth = typeof window !== 'undefined' && (
+        new URLSearchParams(window.location.search).get('test-auth') === '1' ||
+        sessionStorage.getItem('test-auth') === '1'
+      );
+
+      let userId: string | null = null;
+      if (testAuth) {
+        userId = 'test-user-0000-0000-0000-000000000001';
+      } else {
+        const { data: authData } = await supabase.auth.getUser();
+        userId = authData?.user?.id ?? null;
+        if (!userId) {
+          setLoading(false);
+          return;
+        }
+      }
+
+      // Fetch from Supabase (server state). Filter by user_id so rows are
+      // returned even when RLS cannot resolve auth.uid() (test-auth bypass).
+      let query = supabase
         .from('daily_reports')
         .select('*')
         .order('report_date', { ascending: false });
+      query = query.eq('user_id', userId);
+      const { data, error } = await query;
 
       if (mounted) {
         if (error) {
@@ -73,7 +99,7 @@ export function ReportList() {
   // most recent draft from IndexedDB on mount.
   const handleOpenDraft = () => {
     // Navigate to editor — it loads the latest IndexedDB draft on mount.
-    // We rely on the draft being the most recently updated one.
+    navigate('/report');
   };
 
   return (

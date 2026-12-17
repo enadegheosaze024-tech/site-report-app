@@ -1,15 +1,14 @@
 // -------------------------------------------------------------------
 // Imports
 // -------------------------------------------------------------------
-// React for component definition (useCallback, useState).
+// React for component definition (useEffect, useRef).
 // z (Zod) for schema validation.
 // react-hook-form for form handling.
 // Input shared UI primitive.
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { z } from 'zod';
 import { useForm } from 'react-hook-form';
 import { cn } from '@/lib/utils';
-import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 
 // -------------------------------------------------------------------
@@ -41,7 +40,6 @@ interface SignOffProps {
     engineer_received_at: string | null;
   };
   onChange: (partial: Partial<SignOffForm>) => void;
-  onSave: () => Promise<void>;
 }
 
 // -------------------------------------------------------------------
@@ -52,12 +50,11 @@ interface SignOffProps {
 //   - Contractor submission: submitted by + submitted at
 //   - Engineer receipt: received by + received at
 // Uses react-hook-form + Zod for validation; changes bubble up via onChange.
-export const SignOff: React.FC<SignOffProps> = ({ data, onChange, onSave }) => {
-  const [submitting, setSubmitting] = useState(false);
-
+// Sign-off values are saved by the parent's Save Report button (there is no
+// separate "Save Sign-off" button here).
+export const SignOff: React.FC<SignOffProps> = ({ data, onChange }) => {
   const {
     register,
-    handleSubmit,
     watch,
     formState: { errors },
     reset,
@@ -98,19 +95,6 @@ export const SignOff: React.FC<SignOffProps> = ({ data, onChange, onSave }) => {
     return () => subscription.unsubscribe();
   }, [watch, onChange]);
 
-  const onSubmit = useCallback(
-    async (values: SignOffForm) => {
-      setSubmitting(true);
-      onChange(values);
-      try {
-        await onSave();
-      } finally {
-        setSubmitting(false);
-      }
-    },
-    [onChange, onSave]
-  );
-
   return (
     <section className="space-y-4">
       <div className="flex items-center justify-between gap-3 border-b border-slate-200 pb-4">
@@ -122,9 +106,8 @@ export const SignOff: React.FC<SignOffProps> = ({ data, onChange, onSave }) => {
         </div>
       </div>
 
-      <form
+      <div
         id="signoff-form"
-        onSubmit={handleSubmit(onSubmit)}
         className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
       >
         <div className="col-span-2 sm:col-span-2 lg:col-span-4">
@@ -208,15 +191,6 @@ export const SignOff: React.FC<SignOffProps> = ({ data, onChange, onSave }) => {
             </p>
           )}
         </div>
-      </form>
-
-      <div className="flex items-center gap-3">
-        <Button type="submit" form="signoff-form" disabled={submitting}>
-          Save Sign-off
-        </Button>
-        <span className="text-xs text-slate-500">
-          Sign-off changes are saved locally and synced to Supabase.
-        </span>
       </div>
     </section>
   );

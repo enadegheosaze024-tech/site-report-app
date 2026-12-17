@@ -93,7 +93,10 @@ test.describe('Save Report', () => {
       // saved report by id via /report/:id), return a single object instead of
       // an array, since Supabase's .single() expects one row.
       if (method === 'GET' && url.includes('/daily_reports')) {
-        const isSingleLookup = url.includes('id=eq.');
+        // Match id=eq. as a distinct query parameter (preceded by ? or &) so
+        // that user_id=eq. (from ReportList's .eq('user_id', ...)) is not
+        // mistaken for a single-record lookup.
+        const isSingleLookup = /[?&]id=eq\./.test(url);
         await route.fulfill({
           status: 200,
           headers: { 'content-type': 'application/json' },
@@ -261,7 +264,7 @@ test.describe('Save Report', () => {
     await page.fill('input[name="engineer_received_by"]', 'Jane Engineer');
 
     const savePromise2 = page.waitForResponse('**/rest/v1/daily_reports*');
-    await page.getByRole('button', { name: /Save Sign-off/i }).click();
+    await page.getByRole('button', { name: /Save Report/i }).click();
     await savePromise2;
 
     // Reopen again and verify sign-off fields persisted

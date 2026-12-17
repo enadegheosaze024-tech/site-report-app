@@ -13,3 +13,5 @@ coverage/
 .vite/
 .vercel/
 .netlify/
+.claude-flow/
+.swarm/

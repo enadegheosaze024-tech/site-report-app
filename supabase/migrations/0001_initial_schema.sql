@@ -16,7 +16,8 @@ create table daily_reports (
   engineer_received_by text,
   engineer_received_at timestamptz,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  unique (user_id, report_no)
 );
 
 create table material_deliveries (
@@ -87,14 +88,20 @@ alter table work_entries enable row level security;
 alter table ledger_entries enable row level security;
 
 create policy daily_reports_user_isolation on daily_reports
-  using (auth.uid() = user_id);
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
 create policy material_deliveries_user_isolation on material_deliveries
-  using (auth.uid() = user_id);
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
 create policy equipment_entries_user_isolation on equipment_entries
-  using (auth.uid() = user_id);
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
 create policy stockpile_entries_user_isolation on stockpile_entries
-  using (auth.uid() = user_id);
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
 create policy work_entries_user_isolation on work_entries
-  using (auth.uid() = user_id);
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
 create policy ledger_entries_user_isolation on ledger_entries
-  using (auth.uid() = user_id);
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);

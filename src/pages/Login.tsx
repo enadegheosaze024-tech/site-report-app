@@ -71,7 +71,10 @@ export function Login() {
       } else {
         const { error: err } = await signUp(email, password);
         if (err) setError(err.message);
-        else setMessage('Account created. Please sign in.');
+        else {
+          setMessage('Account created. Please sign in.');
+          navigate('/login', { replace: true });
+        }
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'An unexpected error occurred.');

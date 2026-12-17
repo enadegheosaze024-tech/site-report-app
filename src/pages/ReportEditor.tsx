@@ -290,17 +290,33 @@ export function ReportEditor() {
         sessionStorage.getItem('test-auth') === '1'
       );
 
-      let userId: string;
+      let userId: string | null = null;
+      let savedReport: DailyReport | null = null;
+
       if (testAuth) {
-        userId = 'test-user-0000-0000-0000-000000000001';
+        userId = 'test-user-0000-0000-000000000001';
       } else {
         const { data: authData, error: authError } = await supabase.auth.getUser();
-        if (authError || !authData?.user) throw new Error('Not authenticated');
+        if (authError || !authData?.user) {
+          await reportDraftStore.put<ReportFormData>({
+            local_id: localId || `${DRAFT_ID_PREFIX}${Date.now()}`,
+            data,
+            sync_status: 'pending',
+            last_synced_at: null,
+            updated_at: new Date().toISOString(),
+          });
+          setSyncStatus('synced');
+          alert('Not signed in — report saved offline. Sign in to sync to Supabase.');
+          setData(emptyReport(new Date().toISOString().slice(0, 10)));
+          return;
+        }
         userId = authData.user.id;
       }
 
-      const savedReport = await saveReportToSupabase(data, userId);
-      const reportId = (savedReport as any).id as string;
+      const report = await saveReportToSupabase(data, userId!);
+      savedReport = report as DailyReport;
+
+      const reportId = savedReport.id as string;
 
       // Persist the synced report (with Supabase id) to IndexedDB
       await reportDraftStore.put<ReportFormData>({
@@ -321,7 +337,11 @@ export function ReportEditor() {
       setData(emptyReport(today));
       setSyncStatus('synced');
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = err instanceof Error
+        ? err.message
+        : typeof err === 'object' && err != null && 'message' in (err as Record<string, unknown>)
+          ? String((err as Record<string, unknown>).message)
+          : String(err);
       console.error('Save report failed:', err);
 
       // Offline fallback: persist draft with pending status for later sync
@@ -374,6 +394,12 @@ export function ReportEditor() {
             >
               {authLoading ? '...' : 'Sign Out'}
             </button>
+            <Link
+              to="/report/list"
+              className="px-3 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 hover:text-slate-900 transition-colors"
+            >
+              Saved Reports
+            </Link>
             <button
               onClick={handleSaveReport}
               className="px-3 py-1.5 text-sm font-medium text-white bg-green-600 rounded-md hover:bg-green-700 transition-colors"
@@ -449,7 +475,6 @@ export function ReportEditor() {
             engineer_received_at: data.engineer_received_at,
           }}
           onChange={onSignOffChange}
-          onSave={handleSaveReport}
         />
 
         {/* Totals strip */}
