@@ -8,6 +8,7 @@ import {
   totalHTS,
   distinctWorkItemCount,
 } from '@/features/daily-report/utils';
+import cedarsLogo from '@/assets/cedars-logo.png';
 
 // Initialize autoTable plugin
 applyPlugin(jsPDF);
@@ -18,8 +19,6 @@ applyPlugin(jsPDF);
 const BRANDING = {
   companyName: 'CEDARS INTEGRATED ENGINEERING',
   state: 'ABIA STATE',
-  logoText: 'CEDARS',
-  logoSubtext: 'INTEGRATED ENGINEERING',
   reportTitle: 'DAILY SITE REPORT',
 };
 
@@ -31,24 +30,37 @@ const BRANDING = {
 // full-width work items, and sign-off section.
 function buildReportPDF(data: ReportFormData) {
   const doc = new jsPDF('p', 'mm', 'a4');
+  console.log('PDF doc created');
   const pageWidth = doc.internal.pageSize.width;
   const margin = 14;
   const contentWidth = pageWidth - margin * 2;
+  console.log('PDF params set');
 
   // --- 1. HEADER SECTION ---
   // Top border/box for header
   doc.setDrawColor(0);
   doc.setLineWidth(0.5);
   doc.rect(margin, 10, contentWidth, 30);
+  console.log('Header box drawn');
 
   // Logo Area (Left)
+  try {
+    console.log('Attempting to add logo');
+    doc.addImage(cedarsLogo, 'PNG', margin + 2, 12, 25, 26);
+    console.log('Logo added');
+  } catch (e) {
+    console.error('Failed to load logo', e);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(16);
+    doc.text('CEDARS', margin + 5, 22);
+    doc.setFontSize(8);
+    doc.setFont('helvetica', 'normal');
+    doc.text('INTEGRATED ENGINEERING', margin + 5, 26);
+  }
+
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(16);
-  doc.text(BRANDING.logoText, margin + 5, 22);
   doc.setFontSize(8);
-  doc.setFont('helvetica', 'normal');
-  doc.text(BRANDING.logoSubtext, margin + 5, 26);
-  doc.text(BRANDING.state, margin + 5, 30);
+  doc.text(BRANDING.state, margin + 30, 22);
 
   // Report Title (Middle)
   doc.setFont('helvetica', 'bold');
@@ -95,11 +107,26 @@ function buildReportPDF(data: ReportFormData) {
 
   currentY = (doc as any).lastAutoTable.finalY + 10;
 
+  // Weather Grid
+  const weathers = ['SUNNY', 'CLOUDY', 'WINDY', 'RAIN'];
+  const cellWidth = contentWidth / 4;
+
+  weathers.forEach((w, index) => {
+    doc.setDrawColor(0);
+    doc.setFillColor(data.weather === w ? ( [200, 200, 200] as any ) : ( [255, 255, 255] as any ));
+    doc.rect(margin + (index * cellWidth), currentY, cellWidth, 10, 'FD');
+    doc.setFontSize(8);
+    doc.text(w, margin + (index * cellWidth) + (cellWidth / 2), currentY + 6, { align: 'center' });
+  });
+
+  currentY += 15;
+
   // --- 4. MATERIALS & EQUIPMENT (Side-by-side if possible, or sequential) ---
   // To match the CEDARS reference better, we'll use autoTable for each.
   // We'll use half width for Materials/Stockpile and Equipment to mimic the grid look.
 
   const halfWidth = (contentWidth - 5) / 2;
+  console.log('Building Material/Equip tables');
 
   // Materials
   (doc as any).autoTable({
@@ -112,6 +139,7 @@ function buildReportPDF(data: ReportFormData) {
     styles: { fontSize: 8, cellPadding: 1.5 },
     headStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0] },
   });
+  console.log('Material table drawn');
 
   const materialsY = (doc as any).lastAutoTable.finalY;
 
@@ -126,9 +154,11 @@ function buildReportPDF(data: ReportFormData) {
     styles: { fontSize: 8, cellPadding: 1.5 },
     headStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0] },
   });
+  console.log('Equipment table drawn');
 
   const equipmentY = (doc as any).lastAutoTable.finalY;
   currentY = Math.max(materialsY, equipmentY) + 10;
+  console.log('Material/Equip done, drawing Stockpile');
 
   // Stockpile
   (doc as any).autoTable({
@@ -141,9 +171,10 @@ function buildReportPDF(data: ReportFormData) {
     styles: { fontSize: 8, cellPadding: 1.5 },
     headStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0] },
   });
+  console.log('Stockpile drawn');
 
   currentY = (doc as any).lastAutoTable.finalY + 10;
-
+  console.log('Drawing Work Done section');
   // --- 5. WORK DONE SECTION (Full Width) ---
   (doc as any).autoTable({
     startY: currentY,
@@ -160,6 +191,7 @@ function buildReportPDF(data: ReportFormData) {
       3: { cellWidth: 20 },
     },
   });
+  console.log('Work Done section drawn');
 
   currentY = (doc as any).lastAutoTable.finalY + 10;
 
@@ -195,7 +227,7 @@ function buildReportPDF(data: ReportFormData) {
   doc.text('RESIDENT ENGINEER / REPRESENTATIVE:', pageWidth - margin - boxWidth + 2, currentY + 5);
   doc.text('NAME: __________________________', pageWidth - margin - boxWidth + 2, currentY + 15);
   doc.text('SIGN/DATE: _____________________', pageWidth - margin - boxWidth + 2, currentY + 22);
-
+  console.log('PDF Build Finished');
   return doc;
 }
 
