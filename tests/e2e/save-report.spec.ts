@@ -225,7 +225,7 @@ test.describe('Save Report', () => {
     await page.fill('input[name="hts"]', '8');
 
     // Verify HTS total is non-zero before saving
-    await expect(page.getByText('8')).toBeVisible();
+    await expect(page.getByTestId('hts-total')).toHaveText('8');
 
     const savePromise = page.waitForResponse('**/rest/v1/daily_reports*');
     await page.getByRole('button', { name: /Save Report/i }).click();
