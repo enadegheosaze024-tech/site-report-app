@@ -6,7 +6,6 @@ import {
   distinctMaterialsCount,
   totalEquipmentCount,
   totalHTS,
-  distinctStockpileCount,
   distinctWorkItemCount,
 } from '@/features/daily-report/utils';
 
@@ -14,89 +13,188 @@ import {
 applyPlugin(jsPDF);
 
 // -------------------------------------------------------------------
+// Branding Configuration (CEDARS)
+// -------------------------------------------------------------------
+const BRANDING = {
+  companyName: 'CEDARS INTEGRATED ENGINEERING',
+  state: 'ABIA STATE',
+  logoText: 'CEDARS',
+  logoSubtext: 'INTEGRATED ENGINEERING',
+  reportTitle: 'DAILY SITE REPORT',
+};
+
+// -------------------------------------------------------------------
 // Build PDF document for a daily report.
 // -------------------------------------------------------------------
-// Generates a jsPDF document containing: project header, all four
-// sections (Materials, Equipment, Stockpile, Work), and zero-safe
-// totals. Returns the jsPDF instance so callers can either save it
-// directly (exportReportToPDF) or share it via navigator.share
-// (shareReportPDF).
+// Generates a jsPDF document that matches the CEDARS reference layout:
+// Structured header, weather grid, side-by-side materials/equipment,
+// full-width work items, and sign-off section.
 function buildReportPDF(data: ReportFormData) {
-  const doc = new jsPDF();
+  const doc = new jsPDF('p', 'mm', 'a4');
+  const pageWidth = doc.internal.pageSize.width;
+  const margin = 14;
+  const contentWidth = pageWidth - margin * 2;
 
-  // Header
-  doc.setFontSize(18);
-  doc.text('Daily Site Report', 14, 20);
-  doc.setFontSize(12);
-  doc.text(`Project: ${data.project_name}`, 14, 30);
-  doc.text(`Location: ${data.location}`, 14, 36);
-  doc.text(`Report No: ${data.report_no}`, 14, 42);
-  doc.text(`Date: ${formatDate(data.report_date)}`, 14, 48);
-  doc.text(`Weather: ${data.weather}`, 14, 54);
+  // --- 1. HEADER SECTION ---
+  // Top border/box for header
+  doc.setDrawColor(0);
+  doc.setLineWidth(0.5);
+  doc.rect(margin, 10, contentWidth, 30);
 
-  // Helper to add table
-  const addTable = (title: string, head: string[], body: any[][], startY: number) => {
-    doc.setFontSize(14);
-    doc.text(title, 14, startY);
-    (doc as any).autoTable({
-      startY: startY + 5,
-      head: [head],
-      body: body,
-    });
-    return (doc as any).lastAutoTable.finalY;
-  };
+  // Logo Area (Left)
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(16);
+  doc.text(BRANDING.logoText, margin + 5, 22);
+  doc.setFontSize(8);
+  doc.setFont('helvetica', 'normal');
+  doc.text(BRANDING.logoSubtext, margin + 5, 26);
+  doc.text(BRANDING.state, margin + 5, 30);
 
-  let y = 65;
+  // Report Title (Middle)
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(14);
+  doc.text(BRANDING.reportTitle, pageWidth / 2, 25, { align: 'center' });
+
+  // Report Info (Right)
+  doc.setFontSize(10);
+  doc.text(`REPORT NO: ${data.report_no || 'DRAFT'}`, pageWidth - margin - 5, 20, { align: 'right' });
+  doc.text(`DATE: ${formatDate(data.report_date)}`, pageWidth - margin - 5, 28, { align: 'right' });
+
+  // --- 2. PROJECT INFO SECTION ---
+  let currentY = 45;
+
+  (doc as any).autoTable({
+    startY: currentY,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    head: [],
+    body: [
+      ['PROJECT:', data.project_name],
+      ['LOCATION:', data.location],
+      ['CONTRACTOR:', 'CEDARS INTEGRATED ENGINEERING LTD'],
+    ],
+    styles: { fontSize: 9, cellPadding: 2 },
+    columnStyles: {
+      0: { cellWidth: 30, fontStyle: 'bold' },
+      1: { cellWidth: 'auto' },
+    },
+  });
+
+  currentY = (doc as any).lastAutoTable.finalY + 5;
+
+  // --- 3. WEATHER SECTION ---
+  (doc as any).autoTable({
+    startY: currentY,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    head: [['WEATHER CONDITION']],
+    body: [[data.weather]],
+    styles: { fontSize: 9, halign: 'center', cellPadding: 2 },
+    headStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0], fontStyle: 'bold' },
+  });
+
+  currentY = (doc as any).lastAutoTable.finalY + 10;
+
+  // --- 4. MATERIALS & EQUIPMENT (Side-by-side if possible, or sequential) ---
+  // To match the CEDARS reference better, we'll use autoTable for each.
+  // We'll use half width for Materials/Stockpile and Equipment to mimic the grid look.
+
+  const halfWidth = (contentWidth - 5) / 2;
 
   // Materials
-  y =
-    addTable(
-      'Material Deliveries',
-      ['Material', 'Unit', 'Qty'],
-      data.materials.map(m => [m.material_name, m.unit, m.quantity.toString()]),
-      y
-    ) + 10;
+  (doc as any).autoTable({
+    startY: currentY,
+    margin: { left: margin },
+    tableWidth: halfWidth,
+    theme: 'grid',
+    head: [['MATERIALS DELIVERED', 'UNIT', 'QTY']],
+    body: data.materials.map(m => [m.material_name, m.unit, m.quantity]),
+    styles: { fontSize: 8, cellPadding: 1.5 },
+    headStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0] },
+  });
 
-  // Equipment
-  y =
-    addTable(
-      'Equipment',
-      ['ID', 'Category', 'No.', 'HTS (hrs)'],
-      data.equipment.map(e => [e.equipment_id, e.category, e.unit_no, e.hts.toString()]),
-      y
-    ) + 10;
+  const materialsY = (doc as any).lastAutoTable.finalY;
+
+  // Equipment (next to materials)
+  (doc as any).autoTable({
+    startY: currentY,
+    margin: { left: margin + halfWidth + 5 },
+    tableWidth: halfWidth,
+    theme: 'grid',
+    head: [['EQUIPMENT ON SITE', 'NO.', 'HTS']],
+    body: data.equipment.map(e => [`${e.category} (${e.equipment_id})`, e.unit_no, e.hts]),
+    styles: { fontSize: 8, cellPadding: 1.5 },
+    headStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0] },
+  });
+
+  const equipmentY = (doc as any).lastAutoTable.finalY;
+  currentY = Math.max(materialsY, equipmentY) + 10;
 
   // Stockpile
-  y =
-    addTable(
-      'Stockpile',
-      ['Material', 'Unit', 'Qty'],
-      data.stockpile.map(s => [s.material_name, s.unit, s.quantity.toString()]),
-      y
-    ) + 10;
+  (doc as any).autoTable({
+    startY: currentY,
+    margin: { left: margin },
+    tableWidth: halfWidth,
+    theme: 'grid',
+    head: [['STOCKPILE ON SITE', 'UNIT', 'QTY']],
+    body: data.stockpile.map(s => [s.material_name, s.unit, s.quantity]),
+    styles: { fontSize: 8, cellPadding: 1.5 },
+    headStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0] },
+  });
 
-  // Work
-  y =
-    addTable(
-      'Work Done',
-      ['Item No', 'Description', 'Unit', 'Qty'],
-      data.work.map(w => [
-        w.item_no.toString(),
-        w.work_description,
-        w.unit,
-        w.quantity.toString(),
-      ]),
-      y
-    ) + 10;
+  currentY = (doc as any).lastAutoTable.finalY + 10;
 
-  // Totals (zero-safe: empty sections total to 0)
-  doc.setFontSize(12);
-  doc.text('Totals:', 14, y);
-  doc.text(`HTS (hrs): ${totalHTS(data.equipment)}`, 14, y + 7);
-  doc.text(`Equipment Count: ${totalEquipmentCount(data.equipment)}`, 14, y + 14);
-  doc.text(`Materials Count: ${distinctMaterialsCount(data.materials)}`, 14, y + 21);
-  doc.text(`Stockpile Count: ${distinctStockpileCount(data.stockpile)}`, 14, y + 28);
-  doc.text(`Work Items Count: ${distinctWorkItemCount(data.work)}`, 14, y + 35);
+  // --- 5. WORK DONE SECTION (Full Width) ---
+  (doc as any).autoTable({
+    startY: currentY,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    head: [['ITEM NO.', 'DESCRIPTION OF WORK DONE', 'UNIT', 'QTY']],
+    body: data.work.map(w => [w.item_no, w.work_description, w.unit, w.quantity]),
+    styles: { fontSize: 8, cellPadding: 2 },
+    headStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0] },
+    columnStyles: {
+      0: { cellWidth: 20 },
+      1: { cellWidth: 'auto' },
+      2: { cellWidth: 20 },
+      3: { cellWidth: 20 },
+    },
+  });
+
+  currentY = (doc as any).lastAutoTable.finalY + 10;
+
+  // --- 6. TOTALS & SIGN-OFF ---
+  // Ensure enough space for sign-off, else add page
+  if (currentY > doc.internal.pageSize.height - 60) {
+    doc.addPage();
+    currentY = 20;
+  }
+
+  // Summary Counts
+  doc.setFontSize(9);
+  doc.setFont('helvetica', 'bold');
+  doc.text('SUMMARY:', margin, currentY);
+  doc.setFont('helvetica', 'normal');
+  doc.text(`Total HTS: ${totalHTS(data.equipment)} hrs | Equipment: ${totalEquipmentCount(data.equipment)} | Materials: ${distinctMaterialsCount(data.materials)} | Work Items: ${distinctWorkItemCount(data.work)}`, margin, currentY + 5);
+
+  currentY += 15;
+
+  // Sign-off boxes
+  const boxWidth = contentWidth / 2 - 5;
+  const boxHeight = 25;
+
+  // Contractor Box
+  doc.rect(margin, currentY, boxWidth, boxHeight);
+  doc.setFontSize(8);
+  doc.text('CONTRACTOR\'S REPRESENTATIVE:', margin + 2, currentY + 5);
+  doc.text('NAME: __________________________', margin + 2, currentY + 15);
+  doc.text('SIGN/DATE: _____________________', margin + 2, currentY + 22);
+
+  // Engineer Box
+  doc.rect(pageWidth - margin - boxWidth, currentY, boxWidth, boxHeight);
+  doc.text('RESIDENT ENGINEER / REPRESENTATIVE:', pageWidth - margin - boxWidth + 2, currentY + 5);
+  doc.text('NAME: __________________________', pageWidth - margin - boxWidth + 2, currentY + 15);
+  doc.text('SIGN/DATE: _____________________', pageWidth - margin - boxWidth + 2, currentY + 22);
 
   return doc;
 }
