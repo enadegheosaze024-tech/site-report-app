@@ -256,20 +256,34 @@ export async function shareReportPDF(data: ReportFormData) {
 }
 
 // -------------------------------------------------------------------
-// Export: CSV (client-side download)
+// CSV Export Helper: Shared row construction for uniformity.
 // -------------------------------------------------------------------
-// Flat rows per section: Type, Name/Desc, Unit, Qty/HTS.
-// Zero-safe: empty sections yield zero rows (header only).
-export async function exportReportToCSV(data: ReportFormData) {
-  const headers = ['Type', 'Name/Desc', 'Unit', 'Qty/HTS'];
-  const rows = [
-    ...data.materials.map(m => ['Material', m.material_name, m.unit, m.quantity]),
-    ...data.equipment.map(e => ['Equipment', e.equipment_id, 'hrs', e.hts]),
-    ...data.stockpile.map(s => ['Stockpile', s.material_name, s.unit, s.quantity]),
-    ...data.work.map(w => ['Work', w.work_description, w.unit, w.quantity]),
+function buildCSVRows(data: ReportFormData): string[][] {
+  const headers = ['Report No', 'Project', 'Date', 'Weather', 'Location', 'Remark', 'Type', 'Name/Desc', 'Unit', 'Qty/HTS'];
+
+
+  const metadataRow = [
+    data.report_no || '', data.project_name || '', data.report_date || '', data.weather || '',
+    data.location || '', data.remark || '', '', '', '', ''
   ];
 
-  const csvContent = [headers, ...rows].map(e => e.join(',')).join('\n');
+  const contentRows = [
+    ...data.materials.map(m => ['', '', '', '', '', '', 'Material', m.material_name, m.unit, String(m.quantity ?? '')]),
+    ...data.equipment.map(e => ['', '', '', '', '', '', 'Equipment', e.equipment_id, 'hrs', String(e.hts ?? '')]),
+    ...data.stockpile.map(s => ['', '', '', '', '', '', 'Stockpile', s.material_name, s.unit, String(s.quantity ?? '')]),
+    ...data.work.map(w => ['', '', '', '', '', '', 'Work', w.work_description, w.unit, String(w.quantity ?? '')]),
+  ];
+
+  return [headers, metadataRow, ...contentRows];
+}
+
+// -------------------------------------------------------------------
+// Export: CSV (client-side download)
+// -------------------------------------------------------------------
+// Uses buildCSVRows for consistent 10-column formatting.
+export async function exportReportToCSV(data: ReportFormData) {
+  const rows = buildCSVRows(data);
+  const csvContent = rows.map(r => r.map(c => `"${c.replace(/"/g, '""')}"`).join(',')).join('\n');
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -284,21 +298,13 @@ export async function exportReportToCSV(data: ReportFormData) {
 // -------------------------------------------------------------------
 // Export: CSV (share via navigator.share, fallback to download)
 // -------------------------------------------------------------------
-// Builds the same CSV as exportReportToCSV, then attempts to share via the
-// Web Share API. Falls through to a regular download if sharing is not
-// supported, fails, or is cancelled.
+// Uses buildCSVRows for consistent 10-column formatting.
 export async function shareReportCSV(data: ReportFormData) {
-  const headers = ['Type', 'Name/Desc', 'Unit', 'Qty/HTS'];
-  const rows = [
-    ...data.materials.map(m => ['Material', m.material_name, m.unit, m.quantity]),
-    ...data.equipment.map(e => ['Equipment', e.equipment_id, 'hrs', e.hts]),
-    ...data.stockpile.map(s => ['Stockpile', s.material_name, s.unit, s.quantity]),
-    ...data.work.map(w => ['Work', w.work_description, w.unit, w.quantity]),
-  ];
-
-  const csvContent = [headers, ...rows].map(e => e.join(',')).join('\n');
+  const rows = buildCSVRows(data);
+  const csvContent = rows.map(r => r.map(c => `"${c.replace(/"/g, '""')}"`).join(',')).join('\n');
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const file = new File([blob], `report-${data.report_no || 'draft'}.csv`, { type: 'text/csv' });
+
 
   // Web Share API requires a secure context (HTTPS or localhost) and
   // user activation.
