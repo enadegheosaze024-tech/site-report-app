@@ -242,11 +242,16 @@ export async function exportReportToPDF(data: ReportFormData) {
   const pdfBlob = await doc.output('blob');
   const url = URL.createObjectURL(pdfBlob);
   const link = document.createElement('a');
+  link.style.display = 'none';
   link.setAttribute('href', url);
   link.setAttribute('download', `report-${data.report_no || 'draft'}.pdf`);
   console.log('Triggering download link');
+  document.body.appendChild(link);
   link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 100);
+  setTimeout(() => {
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }, 5000);
 }
 
 // -------------------------------------------------------------------
@@ -281,10 +286,15 @@ export async function shareReportPDF(data: ReportFormData) {
   // Fallback: regular download.
   const url = URL.createObjectURL(pdfBlob);
   const link = document.createElement('a');
+  link.style.display = 'none';
   link.setAttribute('href', url);
   link.setAttribute('download', `report-${data.report_no || 'draft'}.pdf`);
+  document.body.appendChild(link);
   link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 100);
+  setTimeout(() => {
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }, 5000);
 }
 
 // -------------------------------------------------------------------
@@ -305,8 +315,10 @@ export async function exportReportToCSV(data: ReportFormData) {
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
+  link.style.display = 'none';
   link.setAttribute('href', url);
   link.setAttribute('download', `report-${data.report_no || 'draft'}.csv`);
+  document.body.appendChild(link);
   link.click();
   // Wait longer to ensure the download starts in headless environments
   await new Promise(resolve => setTimeout(resolve, 500));
@@ -353,8 +365,13 @@ export async function shareReportCSV(data: ReportFormData) {
   // Fallback: regular download.
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
+  link.style.display = 'none';
   link.setAttribute('href', url);
   link.setAttribute('download', `report-${data.report_no || 'draft'}.csv`);
+  document.body.appendChild(link);
   link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 100);
+  setTimeout(() => {
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }, 5000);
 }

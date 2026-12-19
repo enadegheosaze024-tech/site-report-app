@@ -39,10 +39,11 @@ test.describe('Export / Print', () => {
     await saveAndListReport({ page });
 
     // Click Export PDF icon and wait for download
-    const downloadPromise = page.waitForEvent('download', { timeout: 60000 });
-    // Find the row, then click the export PDF button (aria-label="Export PDF")
-    await page.locator('div:has-text("Test Export Site")').getByRole('button', { name: /Export PDF/i }).click();
-    const download = await downloadPromise;
+    // Click Export PDF icon and wait for download
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 30000 }),
+      page.locator('div:has-text("Test Export Site")').getByRole('button', { name: /Export PDF/i }).click(),
+    ]);
     expect(download.suggestedFilename()).toMatch(/\.pdf$/);
   });
 
