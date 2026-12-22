@@ -15,8 +15,8 @@
 // formatDate from lib/utils.
 // Link for navigation.
 // useAuth for sign-out action.
-import { useEffect, useRef, useState, useMemo } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useEffect, useRef, useState, useMemo, type Dispatch, type SetStateAction } from 'react';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { useOfflineDraft } from '@/hooks/useOfflineDraft';
 import { useReportEditor } from '@/hooks/useReportEditor';
@@ -42,7 +42,6 @@ import { StockpileTable } from '@/features/daily-report/components/StockpileTabl
 import { WorkTable } from '@/features/daily-report/components/WorkTable';
 import { SignOff } from '@/features/daily-report/components/SignOff';
 import { SyncBanner } from '@/components/SyncBanner';
-import { SyncBadge } from '@/components/SyncBadge';
 import {
   distinctMaterialsCount,
   totalEquipmentCount,
@@ -61,12 +60,99 @@ import { formatDate } from '@/lib/utils';
 // global SyncBanner when offline and a per-record SyncBadge.
 // No links to the private cash ledger — ledger isolation rule.
 export function ReportEditor() {
+  const navigate = useNavigate();
   const { signOut, loading: authLoading } = useAuth();
   const [data, setData] = useState<ReportFormData | null>(null);
   const [localId, setLocalId] = useState<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('synced');
   const [loading, setLoading] = useState(true);
+  const [showSaveMenu, setShowSaveMenu] = useState(false);
+  const saveMenuRef = useRef<HTMLDivElement>(null);
+  const [showExitMenu, setShowExitMenu] = useState(false);
+  const exitMenuRef = useRef<HTMLDivElement>(null);
   const saveRun = useRef(0);
+  const [isDirty, setIsDirty] = useState(false);
+  const pendingActionRef = useRef<(() => void) | null>(null);
+
+  const checkIsBlank = (d: ReportFormData | null) => {
+    if (!d) return true;
+    const domReportNo = typeof document !== 'undefined' ? (document.querySelector('input[name="report_no"]') as HTMLInputElement)?.value : '';
+    const currentReportNo = (domReportNo !== undefined && domReportNo !== '' ? domReportNo : d.report_no);
+    return (
+      !currentReportNo?.trim() &&
+      d.materials.length === 0 &&
+      d.equipment.length === 0 &&
+      d.stockpile.length === 0 &&
+      d.work.length === 0 &&
+      !d.remark?.trim()
+    );
+  };
+
+  const handleSetData: Dispatch<SetStateAction<ReportFormData | null>> = (value) => {
+    setData(value);
+    if (!loading) {
+      setIsDirty(true);
+    }
+  };
+
+  const handleNavClick = (e: React.MouseEvent, actionCallback: () => void) => {
+    const blank = checkIsBlank(data);
+    const hasUnsaved = isDirty && !blank;
+
+    if (hasUnsaved) {
+      e.preventDefault();
+      pendingActionRef.current = actionCallback;
+      setShowSaveMenu(true);
+      setShowExitMenu(false);
+    } else {
+      actionCallback();
+    }
+  };
+
+  useEffect(() => {
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (saveMenuRef.current && !saveMenuRef.current.contains(e.target as Node)) {
+        setShowSaveMenu(false);
+      }
+      if (exitMenuRef.current && !exitMenuRef.current.contains(e.target as Node)) {
+        setShowExitMenu(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowSaveMenu(false);
+        setShowExitMenu(false);
+      }
+    };
+    if (showSaveMenu || showExitMenu) {
+      document.addEventListener('mousedown', handleOutsideClick);
+      document.addEventListener('keydown', handleKeyDown);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [showSaveMenu, showExitMenu]);
+
+  const handleExitApp = () => {
+    try {
+      window.close();
+      setTimeout(() => {
+        window.location.href = 'about:blank';
+      }, 200);
+    } catch {
+      window.location.href = 'about:blank';
+    }
+  };
+
+  const handleDiscardChanges = () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const newLocalId = `${DRAFT_ID_PREFIX}${Date.now()}`;
+    setLocalId(newLocalId);
+    setData(emptyReport(today));
+    setSyncStatus('synced');
+    setIsDirty(false);
+  };
 
   const DRAFT_ID_PREFIX = STORAGE_KEYS.DRAFT_PREFIX.replace(':', '-');
 
@@ -113,7 +199,7 @@ export function ReportEditor() {
     onRemoveWork,
     onWorkChange,
     onSignOffChange,
-  } = useReportEditor(setData, {
+  } = useReportEditor(handleSetData, {
     onForceSync: forceSync,
     onExportPrint: () => exportToPDF(),
     onNewReport: newReport,
@@ -174,7 +260,7 @@ export function ReportEditor() {
             report_no: savedReport.report_no,
             report_date: savedReport.report_date,
             weather: savedReport.weather as Weather,
-            remark: savedReport.remark,
+            remark: savedReport.remark ?? '',
             materials: sectionData(materials) as MaterialDelivery[],
             equipment: sectionData(equipment) as EquipmentEntry[],
             stockpile: sectionData(stockpile) as StockpileEntry[],
@@ -189,6 +275,7 @@ export function ReportEditor() {
             const localId = `${STORAGE_KEYS.DRAFT_PREFIX.replace(':', '-')}${reportIdParam}`;
             setLocalId(localId);
             setData(savedData);
+            setIsDirty(false);
             setLoading(false);
           }
         };
@@ -210,8 +297,21 @@ export function ReportEditor() {
         return;
       }
 
-      // No route id: load the latest IndexedDB draft, or start a new empty
-      // report with today's date as the default report date.
+      // No route id: check if ?new=1 is requested, otherwise load latest draft
+      const searchParams = new URLSearchParams(window.location.search);
+      const isNew = searchParams.get('new') === '1';
+
+      if (isNew) {
+        const id = `${DRAFT_ID_PREFIX}${Date.now()}`;
+        if (mounted) {
+          setLocalId(id);
+          setData(emptyReport(new Date().toISOString().slice(0, 10)));
+          setIsDirty(false);
+          setLoading(false);
+        }
+        return;
+      }
+
       const drafts = await reportDraftStore.getAll<ReportFormData>();
       if (mounted) {
         if (drafts.length > 0) {
@@ -224,10 +324,12 @@ export function ReportEditor() {
           }
           setLocalId(latest.local_id);
           setData(latest.data);
+          setIsDirty(false);
         } else {
           const id = `${DRAFT_ID_PREFIX}${Date.now()}`;
           setLocalId(id);
           setData(emptyReport(new Date().toISOString().slice(0, 10)));
+          setIsDirty(false);
         }
         setLoading(false);
       }
@@ -248,6 +350,22 @@ export function ReportEditor() {
     const run = ++saveRun.current;
     let mounted = true;
     const persist = async () => {
+      const isBlank =
+        !data.report_no?.trim() &&
+        data.materials.length === 0 &&
+        data.equipment.length === 0 &&
+        data.stockpile.length === 0 &&
+        data.work.length === 0 &&
+        !data.remark?.trim();
+
+      if (isBlank) {
+        try {
+          await reportDraftStore.delete(localId);
+        } catch {}
+        if (mounted && run === saveRun.current) setSyncStatus('synced');
+        return;
+      }
+
       setSyncStatus('pending');
       try {
         await save(localId, data);
@@ -277,6 +395,23 @@ export function ReportEditor() {
 
   const handleSaveReport = async () => {
     if (!data) return;
+    const domReportNo = typeof document !== 'undefined' ? (document.querySelector('input[name="report_no"]') as HTMLInputElement)?.value : '';
+    const currentReportNo = (domReportNo !== undefined && domReportNo !== '' ? domReportNo : data.report_no);
+    const reportDataToSave = domReportNo ? { ...data, report_no: domReportNo } : data;
+
+    const isBlank =
+      !currentReportNo?.trim() &&
+      data.materials.length === 0 &&
+      data.equipment.length === 0 &&
+      data.stockpile.length === 0 &&
+      data.work.length === 0 &&
+      !data.remark?.trim();
+
+    if (isBlank) {
+      alert('Cannot save a blank report');
+      setShowSaveMenu(false);
+      return;
+    }
     setSyncStatus('pending');
     try {
       // Test-only bypass: skip real Supabase auth when ?test-auth=1 is in the URL.
@@ -311,7 +446,7 @@ export function ReportEditor() {
         userId = authData.user.id;
       }
 
-      const report = await saveReportToSupabase(data, userId!);
+      const report = await saveReportToSupabase(reportDataToSave, userId!);
       savedReport = report as DailyReport;
 
       const reportId = savedReport.id as string;
@@ -319,14 +454,13 @@ export function ReportEditor() {
       // Persist the synced report (with Supabase id) to IndexedDB
       await reportDraftStore.put<ReportFormData>({
         local_id: localId || `${DRAFT_ID_PREFIX}${Date.now()}`,
-        data: { ...data, id: reportId },
+        data: { ...reportDataToSave, id: reportId },
         sync_status: 'synced',
         last_synced_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       });
 
       setSyncStatus('synced');
-      alert('Report saved to Supabase!');
 
       console.log('Resetting editor to empty report.');
       // Reset editor to a clean fresh template with all totals at 0
@@ -382,12 +516,13 @@ export function ReportEditor() {
           <div className="flex items-center gap-3">
             <Link
               to="/settings"
+              onClick={(e) => handleNavClick(e, () => navigate('/settings'))}
               className="px-3 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 hover:text-slate-900 transition-colors"
             >
               Settings
             </Link>
             <button
-              onClick={handleSignOut}
+              onClick={(e) => handleNavClick(e, handleSignOut)}
               disabled={authLoading}
               className="px-3 py-1.5 text-sm font-medium text-red-600 bg-white border border-red-200 rounded-md hover:bg-red-50 hover:text-red-700 disabled:opacity-50 transition-colors"
             >
@@ -395,17 +530,78 @@ export function ReportEditor() {
             </button>
             <Link
               to="/report/list"
+              onClick={(e) => handleNavClick(e, () => navigate('/report/list'))}
               className="px-3 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 hover:text-slate-900 transition-colors"
             >
               Saved Reports
             </Link>
-            <button
-              onClick={handleSaveReport}
-              className="px-3 py-1.5 text-sm font-medium text-white bg-green-600 rounded-md hover:bg-green-700 transition-colors"
-            >
-              Save Report
-            </button>
-            <SyncBadge status={syncStatus} />
+            <div className="relative" ref={saveMenuRef}>
+              <button
+                onClick={() => setShowSaveMenu((prev) => !prev)}
+                className="px-3 py-1.5 text-sm font-medium text-white bg-green-600 rounded-md hover:bg-green-700 transition-colors flex items-center gap-1.5"
+              >
+                Save Report
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
+              {showSaveMenu && (
+                <div className="absolute right-0 mt-2 w-56 bg-white border border-slate-200 rounded-md shadow-lg py-1 z-50">
+                  <button
+                    onClick={() => {
+                      setShowSaveMenu(false);
+                      handleSaveReport();
+                    }}
+                    className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-100 flex items-center justify-between"
+                  >
+                    <span className="font-medium text-green-600">Save changes</span>
+                    <span className="text-xs text-slate-400">(save)</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      setShowSaveMenu(false);
+                      handleDiscardChanges();
+                    }}
+                    className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-100 flex items-center justify-between"
+                  >
+                    <span className="font-medium text-red-600">Don't save changes</span>
+                    <span className="text-xs text-slate-400">(cancel)</span>
+                  </button>
+                </div>
+              )}
+            </div>
+            <div className="relative" ref={exitMenuRef}>
+              <button
+                onClick={() => setShowExitMenu((prev) => !prev)}
+                className="px-3 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors"
+              >
+                Exit App
+              </button>
+              {showExitMenu && (
+                <div className="absolute right-0 mt-2 w-64 bg-white border border-slate-200 rounded-md shadow-lg p-3 z-50">
+                  <p className="text-sm font-medium text-slate-900 mb-3">
+                    Are you sure you want to exit?
+                  </p>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => {
+                        setShowExitMenu(false);
+                        handleExitApp();
+                      }}
+                      className="flex-1 py-1.5 text-sm font-medium text-white bg-red-600 rounded-md hover:bg-red-700 transition-colors"
+                    >
+                      Yes
+                    </button>
+                    <button
+                      onClick={() => setShowExitMenu(false)}
+                      className="flex-1 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors"
+                    >
+                      No
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 

@@ -2,12 +2,6 @@ import { jsPDF } from 'jspdf';
 import { applyPlugin } from 'jspdf-autotable';
 import { ReportFormData } from '@/features/daily-report/types';
 import { formatDate } from '@/lib/utils';
-import {
-  distinctMaterialsCount,
-  totalEquipmentCount,
-  totalHTS,
-  distinctWorkItemCount,
-} from '@/features/daily-report/utils';
 import cedarsLogo from '@/assets/cedars-logo.png';
 
 // Initialize autoTable plugin
@@ -19,15 +13,15 @@ applyPlugin(jsPDF);
 const BRANDING = {
   companyName: 'CEDARS INTEGRATED ENGINEERING',
   state: 'ABIA STATE',
-  reportTitle: 'DAILY SITE REPORT',
+  reportTitle: 'DAILY REPORT',
 };
 
 // -------------------------------------------------------------------
 // Build PDF document for a daily report.
 // -------------------------------------------------------------------
 // Generates a jsPDF document that matches the CEDARS reference layout:
-// Structured header, weather grid, side-by-side materials/equipment,
-// full-width work items, and sign-off section.
+// Structured header table, weather grid, side-by-side materials/equipment,
+// stockpile, full-width work items, remark table, and sign-off section.
 function buildReportPDF(data: ReportFormData) {
   const doc = new jsPDF('p', 'mm', 'a4');
   console.log('PDF doc created');
@@ -36,44 +30,8 @@ function buildReportPDF(data: ReportFormData) {
   const contentWidth = pageWidth - margin * 2;
   console.log('PDF params set');
 
-  // --- 1. HEADER SECTION ---
-  // Top border/box for header
-  doc.setDrawColor(0);
-  doc.setLineWidth(0.5);
-  doc.rect(margin, 10, contentWidth, 30);
-  console.log('Header box drawn');
-
-  // Logo Area (Left)
-  try {
-    console.log('Attempting to add logo');
-    doc.addImage(cedarsLogo, 'PNG', margin + 2, 12, 25, 26);
-    console.log('Logo added');
-  } catch (e) {
-    console.error('Failed to load logo', e);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(16);
-    doc.text('CEDARS', margin + 5, 22);
-    doc.setFontSize(8);
-    doc.setFont('helvetica', 'normal');
-    doc.text('INTEGRATED ENGINEERING', margin + 5, 26);
-  }
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8);
-  doc.text(BRANDING.state, margin + 30, 22);
-
-  // Report Title (Middle)
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(14);
-  doc.text(BRANDING.reportTitle, pageWidth / 2, 25, { align: 'center' });
-
-  // Report Info (Right)
-  doc.setFontSize(10);
-  doc.text(`REPORT NO: ${data.report_no || 'DRAFT'}`, pageWidth - margin - 5, 20, { align: 'right' });
-  doc.text(`DATE: ${formatDate(data.report_date)}`, pageWidth - margin - 5, 28, { align: 'right' });
-
-  // --- 2. PROJECT INFO SECTION ---
-  let currentY = 45;
+  // --- 1. HEADER SECTION (Table-based layout matching reference image) ---
+  let currentY = 10;
 
   (doc as any).autoTable({
     startY: currentY,
@@ -81,20 +39,64 @@ function buildReportPDF(data: ReportFormData) {
     theme: 'grid',
     head: [],
     body: [
-      ['PROJECT:', data.project_name],
-      ['LOCATION:', data.location],
-      ['CONTRACTOR:', 'CEDARS INTEGRATED ENGINEERING LTD'],
+      [
+        {
+          content: `${BRANDING.companyName}\n${BRANDING.state}`,
+          styles: { fontStyle: 'bold', fontSize: 8, cellWidth: contentWidth * 0.4 },
+        },
+        {
+          content: '',
+          styles: { cellWidth: contentWidth * 0.2, halign: 'center' },
+        },
+        {
+          content: `REPORT NO: ${data.report_no || 'DRAFT'}\nDATE: ${formatDate(data.report_date)}`,
+          styles: { fontStyle: 'bold', fontSize: 9, halign: 'right', cellWidth: contentWidth * 0.4 },
+        },
+      ],
+      [
+        {
+          content: 'CONSTRUCTION OF OWERRINTA ROAD =5.5KM',
+          colSpan: 3,
+          styles: { fontStyle: 'bold', fontSize: 9 },
+        },
+      ],
+      [
+        {
+          content: BRANDING.reportTitle,
+          colSpan: 3,
+          styles: {
+            halign: 'center',
+            fontStyle: 'bold',
+            fontSize: 12,
+            fillColor: [240, 240, 240],
+            textColor: [0, 0, 0],
+          },
+        },
+      ],
     ],
-    styles: { fontSize: 9, cellPadding: 2 },
-    columnStyles: {
-      0: { cellWidth: 30, fontStyle: 'bold' },
-      1: { cellWidth: 'auto' },
+    styles: { cellPadding: 2, textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.2 },
+    didDrawCell: (hookData: any) => {
+      // Draw logo in the center cell of the first row
+      if (hookData.row.index === 0 && hookData.column.index === 1) {
+        try {
+          doc.addImage(
+            cedarsLogo,
+            'PNG',
+            hookData.cell.x + (hookData.cell.width - 16) / 2,
+            hookData.cell.y + 1,
+            16,
+            14
+          );
+        } catch (e) {
+          console.error('Failed to add logo to PDF header', e);
+        }
+      }
     },
   });
 
-  currentY = (doc as any).lastAutoTable.finalY + 5;
+  currentY = (doc as any).lastAutoTable.finalY + 6;
 
-  // --- 3. WEATHER SECTION ---
+  // --- 2. WEATHER SECTION & GRID ---
   (doc as any).autoTable({
     startY: currentY,
     margin: { left: margin, right: margin },
@@ -105,28 +107,27 @@ function buildReportPDF(data: ReportFormData) {
     headStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0], fontStyle: 'bold' },
   });
 
-  currentY = (doc as any).lastAutoTable.finalY + 10;
+  currentY = (doc as any).lastAutoTable.finalY + 6;
 
-  // Weather Grid
+  // Weather Grid (SUNNY, CLOUDY, WINDY, RAIN) with gray selection fill
   const weathers = ['SUNNY', 'CLOUDY', 'WINDY', 'RAIN'];
   const cellWidth = contentWidth / 4;
 
   weathers.forEach((w, index) => {
+    const isSelected = data.weather === w;
+    const gray = isSelected ? 200 : 255;
     doc.setDrawColor(0);
-    doc.setFillColor(data.weather === w ? ( [200, 200, 200] as any ) : ( [255, 255, 255] as any ));
-    doc.rect(margin + (index * cellWidth), currentY, cellWidth, 10, 'FD');
+    doc.setFillColor(gray, gray, gray);
+    doc.rect(margin + index * cellWidth, currentY, cellWidth, 8, 'FD');
     doc.setFontSize(8);
-    doc.text(w, margin + (index * cellWidth) + (cellWidth / 2), currentY + 6, { align: 'center' });
+    doc.setFont('helvetica', isSelected ? 'bold' : 'normal');
+    doc.text(w, margin + index * cellWidth + cellWidth / 2, currentY + 5, { align: 'center' });
   });
 
-  currentY += 15;
+  currentY += 12;
 
-  // --- 4. MATERIALS & EQUIPMENT (Side-by-side if possible, or sequential) ---
-  // To match the CEDARS reference better, we'll use autoTable for each.
-  // We'll use half width for Materials/Stockpile and Equipment to mimic the grid look.
-
+  // --- 3. MATERIALS & EQUIPMENT (Side-by-side) ---
   const halfWidth = (contentWidth - 5) / 2;
-  console.log('Building Material/Equip tables');
 
   // Materials
   (doc as any).autoTable({
@@ -135,53 +136,49 @@ function buildReportPDF(data: ReportFormData) {
     tableWidth: halfWidth,
     theme: 'grid',
     head: [['MATERIALS DELIVERED', 'UNIT', 'QTY']],
-    body: data.materials.map(m => [m.material_name, m.unit, m.quantity]),
+    body: data.materials.map((m) => [m.material_name, m.unit, m.quantity]),
     styles: { fontSize: 8, cellPadding: 1.5 },
     headStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0] },
   });
-  console.log('Material table drawn');
 
   const materialsY = (doc as any).lastAutoTable.finalY;
 
-  // Equipment (next to materials)
+  // Equipment
   (doc as any).autoTable({
     startY: currentY,
     margin: { left: margin + halfWidth + 5 },
     tableWidth: halfWidth,
     theme: 'grid',
     head: [['EQUIPMENT ON SITE', 'NO.', 'HTS']],
-    body: data.equipment.map(e => [`${e.category} (${e.equipment_id})`, e.unit_no, e.hts]),
+    body: data.equipment.map((e) => [`${e.category} (${e.equipment_id})`, e.unit_no, e.hts]),
     styles: { fontSize: 8, cellPadding: 1.5 },
     headStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0] },
   });
-  console.log('Equipment table drawn');
 
   const equipmentY = (doc as any).lastAutoTable.finalY;
-  currentY = Math.max(materialsY, equipmentY) + 10;
-  console.log('Material/Equip done, drawing Stockpile');
+  currentY = Math.max(materialsY, equipmentY) + 8;
 
-  // Stockpile
+  // --- 4. STOCKPILE ---
   (doc as any).autoTable({
     startY: currentY,
     margin: { left: margin },
     tableWidth: halfWidth,
     theme: 'grid',
     head: [['STOCKPILE ON SITE', 'UNIT', 'QTY']],
-    body: data.stockpile.map(s => [s.material_name, s.unit, s.quantity]),
+    body: data.stockpile.map((s) => [s.material_name, s.unit, s.quantity]),
     styles: { fontSize: 8, cellPadding: 1.5 },
     headStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0] },
   });
-  console.log('Stockpile drawn');
 
-  currentY = (doc as any).lastAutoTable.finalY + 10;
-  console.log('Drawing Work Done section');
+  currentY = (doc as any).lastAutoTable.finalY + 8;
+
   // --- 5. WORK DONE SECTION (Full Width) ---
   (doc as any).autoTable({
     startY: currentY,
     margin: { left: margin, right: margin },
     theme: 'grid',
     head: [['ITEM NO.', 'DESCRIPTION OF WORK DONE', 'UNIT', 'QTY']],
-    body: data.work.map(w => [w.item_no, w.work_description, w.unit, w.quantity]),
+    body: data.work.map((w) => [w.item_no, w.work_description, w.unit, w.quantity]),
     styles: { fontSize: 8, cellPadding: 2 },
     headStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0] },
     columnStyles: {
@@ -191,42 +188,48 @@ function buildReportPDF(data: ReportFormData) {
       3: { cellWidth: 20 },
     },
   });
-  console.log('Work Done section drawn');
+
+  currentY = (doc as any).lastAutoTable.finalY + 8;
+
+  // --- 6. REMARK SECTION ---
+  (doc as any).autoTable({
+    startY: currentY,
+    margin: { left: margin, right: margin },
+    theme: 'grid',
+    head: [['REMARK / NOTES']],
+    body: [[data.remark || '—']],
+    styles: { fontSize: 8, cellPadding: 2 },
+    headStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0] },
+  });
 
   currentY = (doc as any).lastAutoTable.finalY + 10;
 
-  // --- 6. TOTALS & SIGN-OFF ---
-  // Ensure enough space for sign-off, else add page
-  if (currentY > doc.internal.pageSize.height - 60) {
+  // --- 7. SIGN-OFF SECTION ---
+  if (currentY > doc.internal.pageSize.height - 50) {
     doc.addPage();
     currentY = 20;
   }
 
-  // Summary Counts
-  doc.setFontSize(9);
-  doc.setFont('helvetica', 'bold');
-  doc.text('SUMMARY:', margin, currentY);
-  doc.setFont('helvetica', 'normal');
-  doc.text(`Total HTS: ${totalHTS(data.equipment)} hrs | Equipment: ${totalEquipmentCount(data.equipment)} | Materials: ${distinctMaterialsCount(data.materials)} | Work Items: ${distinctWorkItemCount(data.work)}`, margin, currentY + 5);
-
-  currentY += 15;
-
-  // Sign-off boxes
   const boxWidth = contentWidth / 2 - 5;
   const boxHeight = 25;
 
   // Contractor Box
   doc.rect(margin, currentY, boxWidth, boxHeight);
   doc.setFontSize(8);
-  doc.text('CONTRACTOR\'S REPRESENTATIVE:', margin + 2, currentY + 5);
-  doc.text('NAME: __________________________', margin + 2, currentY + 15);
-  doc.text('SIGN/DATE: _____________________', margin + 2, currentY + 22);
+  doc.setFont('helvetica', 'bold');
+  doc.text('SUBMISSION BY THE CONTRACTOR', margin + 2, currentY + 5);
+  doc.setFont('helvetica', 'normal');
+  doc.text(`NAME: ${data.contractor_submitted_by || '__________________________'}`, margin + 2, currentY + 13);
+  doc.text(`SIGN/DATE: ${data.contractor_submitted_at ? formatDate(data.contractor_submitted_at) : '_____________________'}`, margin + 2, currentY + 20);
 
   // Engineer Box
   doc.rect(pageWidth - margin - boxWidth, currentY, boxWidth, boxHeight);
-  doc.text('RESIDENT ENGINEER / REPRESENTATIVE:', pageWidth - margin - boxWidth + 2, currentY + 5);
-  doc.text('NAME: __________________________', pageWidth - margin - boxWidth + 2, currentY + 15);
-  doc.text('SIGN/DATE: _____________________', pageWidth - margin - boxWidth + 2, currentY + 22);
+  doc.setFont('helvetica', 'bold');
+  doc.text('RECEIVED BY THE ENGINEER', pageWidth - margin - boxWidth + 2, currentY + 5);
+  doc.setFont('helvetica', 'normal');
+  doc.text(`NAME: ${data.engineer_received_by || '__________________________'}`, pageWidth - margin - boxWidth + 2, currentY + 13);
+  doc.text(`SIGN/DATE: ${data.engineer_received_at ? formatDate(data.engineer_received_at) : '_____________________'}`, pageWidth - margin - boxWidth + 2, currentY + 20);
+
   console.log('PDF Build Finished');
   return doc;
 }
@@ -234,8 +237,6 @@ function buildReportPDF(data: ReportFormData) {
 // -------------------------------------------------------------------
 // Export: PDF (client-side download)
 // -------------------------------------------------------------------
-// Generates the PDF and triggers a browser download named
-// `report-<report_no>.pdf`. Offline-capable via jsPDF.
 export async function exportReportToPDF(data: ReportFormData) {
   console.log('exportReportToPDF triggered');
   const doc = buildReportPDF(data);
@@ -257,20 +258,14 @@ export async function exportReportToPDF(data: ReportFormData) {
 // -------------------------------------------------------------------
 // Export: PDF (share via navigator.share, fallback to download)
 // -------------------------------------------------------------------
-// Generates the PDF and attempts to share it via the Web Share API.
-// Falls through to a regular download if sharing is not supported,
-// fails, or is cancelled.
 export async function shareReportPDF(data: ReportFormData) {
   const doc = buildReportPDF(data);
   const pdfBlob = await doc.output('blob');
   const file = new File([pdfBlob], `report-${data.report_no || 'draft'}.pdf`, { type: 'application/pdf' });
 
-  // Web Share API requires a secure context (HTTPS or localhost) and
-  // user activation.
   if (typeof navigator !== 'undefined' && 'share' in navigator && navigator.canShare && navigator.canShare({ files: [file] })) {
     try {
-      // Small delay to ensure event loop handling
-      await new Promise(resolve => setTimeout(resolve, 200));
+      await new Promise((resolve) => setTimeout(resolve, 200));
       await navigator.share({
         files: [file],
         title: `Daily Site Report — ${data.report_no || 'draft'}`,
@@ -279,101 +274,14 @@ export async function shareReportPDF(data: ReportFormData) {
       return;
     } catch (err) {
       console.error('Sharing failed:', err);
-      // Fall through to download if sharing fails or is aborted.
     }
   }
 
-  // Fallback: regular download.
   const url = URL.createObjectURL(pdfBlob);
   const link = document.createElement('a');
   link.style.display = 'none';
   link.setAttribute('href', url);
   link.setAttribute('download', `report-${data.report_no || 'draft'}.pdf`);
-  document.body.appendChild(link);
-  link.click();
-  setTimeout(() => {
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  }, 5000);
-}
-
-// -------------------------------------------------------------------
-// CSV Export Helper: Shared row construction for uniformity.
-// -------------------------------------------------------------------
-function buildCSVRows(data: ReportFormData): string[][] {
-  const headers = ['Report No', 'Project', 'Date', 'Weather', 'Location', 'Remark', 'Type', 'Name/Desc', 'Unit', 'Qty/HTS'];
-
-
-  const metadataRow = [
-    data.report_no || '', data.project_name || '', data.report_date || '', data.weather || '',
-    data.location || '', data.remark || '', '', '', '', ''
-  ];
-
-  const contentRows = [
-    ...data.materials.map(m => ['', '', '', '', '', '', 'Material', m.material_name, m.unit, String(m.quantity ?? '')]),
-    ...data.equipment.map(e => ['', '', '', '', '', '', 'Equipment', e.equipment_id, 'hrs', String(e.hts ?? '')]),
-    ...data.stockpile.map(s => ['', '', '', '', '', '', 'Stockpile', s.material_name, s.unit, String(s.quantity ?? '')]),
-    ...data.work.map(w => ['', '', '', '', '', '', 'Work', w.work_description, w.unit, String(w.quantity ?? '')]),
-  ];
-
-  return [headers, metadataRow, ...contentRows];
-}
-
-// -------------------------------------------------------------------
-// Export: CSV (client-side download)
-// -------------------------------------------------------------------
-// Uses buildCSVRows for consistent 10-column formatting.
-export async function exportReportToCSV(data: ReportFormData) {
-  const rows = buildCSVRows(data);
-  const csvContent = rows.map(r => r.map(c => `"${c.replace(/"/g, '""')}"`).join(',')).join('\n');
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.style.display = 'none';
-  link.setAttribute('href', url);
-  link.setAttribute('download', `report-${data.report_no || 'draft'}.csv`);
-  document.body.appendChild(link);
-  link.click();
-  // Wait longer to ensure the download starts in headless environments
-  await new Promise(resolve => setTimeout(resolve, 500));
-  URL.revokeObjectURL(url);
-}
-
-// -------------------------------------------------------------------
-// Export: CSV (share via navigator.share, fallback to download)
-// -------------------------------------------------------------------
-// Uses buildCSVRows for consistent 10-column formatting.
-export async function shareReportCSV(data: ReportFormData) {
-  const rows = buildCSVRows(data);
-  const csvContent = rows.map(r => r.map(c => `"${c.replace(/"/g, '""')}"`).join(',')).join('\n');
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  const file = new File([blob], `report-${data.report_no || 'draft'}.csv`, { type: 'text/csv' });
-
-
-  // Web Share API requires a secure context (HTTPS or localhost) and
-  // user activation.
-  if (typeof navigator !== 'undefined' && 'share' in navigator && navigator.canShare && navigator.canShare({ files: [file] })) {
-    try {
-      // Small delay to ensure event loop handling
-      await new Promise(resolve => setTimeout(resolve, 200));
-      await navigator.share({
-        files: [file],
-        title: `Daily Site Report — ${data.report_no || 'draft'}`,
-        text: `Daily Site Report for ${data.project_name || 'project'}`,
-      });
-      return;
-    } catch (err) {
-      console.error('Sharing failed:', err);
-      // Fall through to download if sharing fails or is aborted.
-    }
-  }
-
-  // Fallback: regular download.
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.style.display = 'none';
-  link.setAttribute('href', url);
-  link.setAttribute('download', `report-${data.report_no || 'draft'}.csv`);
   document.body.appendChild(link);
   link.click();
   setTimeout(() => {

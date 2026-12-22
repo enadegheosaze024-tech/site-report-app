@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { useForm } from 'react-hook-form';
 import { cn } from '@/lib/utils';
 import { Input } from '@/components/ui/Input';
+import type { ReportFormData } from '@/features/daily-report/types';
 
 // -------------------------------------------------------------------
 // Types / Schema
@@ -19,7 +20,7 @@ import { Input } from '@/components/ui/Input';
 // engineer_received_by, engineer_received_at.
 // Zod schema validates the optional fields before saving.
 const SignOffSchema = z.object({
-  remark: z.string().nullable(),
+  remark: z.string(),
   contractor_submitted_by: z.string().nullable(),
   contractor_submitted_at: z.string().nullable(),
   engineer_received_by: z.string().nullable(),
@@ -33,13 +34,13 @@ type SignOffForm = z.infer<typeof SignOffSchema>;
 // -------------------------------------------------------------------
 interface SignOffProps {
   data: {
-    remark: string | null;
+    remark: string;
     contractor_submitted_by: string | null;
     contractor_submitted_at: string | null;
     engineer_received_by: string | null;
     engineer_received_at: string | null;
   };
-  onChange: (partial: Partial<SignOffForm>) => void;
+  onChange: (partial: Partial<ReportFormData>) => void;
 }
 
 // -------------------------------------------------------------------
@@ -70,6 +71,7 @@ export const SignOff: React.FC<SignOffProps> = ({ data, onChange }) => {
 
   // Reset form when incoming data changes (e.g. switching reports).
   React.useEffect(() => {
+    isFirstLoad.current = true;
     reset({
       remark: data.remark ?? '',
       contractor_submitted_by: data.contractor_submitted_by ?? '',
