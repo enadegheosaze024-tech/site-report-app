@@ -91,6 +91,7 @@ export function ResetPassword() {
               type="password"
               required
               minLength={6}
+              autoComplete="new-password"
               className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-slate-500 focus:border-transparent outline-none"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
@@ -103,6 +104,7 @@ export function ResetPassword() {
             <input
               type="password"
               required
+              autoComplete="new-password"
               className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-slate-500 focus:border-transparent outline-none"
               value={confirmNewPassword}
               onChange={(e) => setConfirmNewPassword(e.target.value)}

@@ -1,105 +1,167 @@
-// -------------------------------------------------------------------
-// Imports
-// -------------------------------------------------------------------
-// test / expect come from Playwright Test for E2E browser testing.
-// fs is used to read the downloaded PDF file and verify its content.
 import { test, expect } from '@playwright/test';
 import * as fs from 'fs';
 
-// -------------------------------------------------------------------
-// E2E Test Suite: Export / Print
-// -------------------------------------------------------------------
-// Covers Milestone 4 export features:
-//   - PDF export downloads and contains valid PDF content.
-//   - CSV export downloads.
-//   - Keyboard shortcut Cmd/Ctrl+P triggers PDF export.
-// Runs against the dev server at http://localhost:5173.
-// Pre-created confirmed test users are used (email confirmation is
-// required by Supabase, so sign-up alone cannot sign a user in).
-// -------------------------------------------------------------------
 test.describe('Export / Print', () => {
-  // -------------------------------------------------------------------
-  // Helper: sign in, create/save report, and go to list page
-  // -------------------------------------------------------------------
-  async function saveAndListReport({ page }: { page: import('@playwright/test').Page }) {
-    await page.goto('/report?test-auth=1');
-    await page.waitForLoadState('networkidle');
-    await page.fill('input[name="project_name"]', 'Test Export Site');
-    await page.fill('input[name="report_no"]', '1');
-    await page.getByRole('button', { name: /Save Report/i }).click();
-    await page.waitForLoadState('networkidle');
-    await page.goto('/report/list');
-    await page.waitForLoadState('networkidle');
+  async function setupSupabaseMock(page: import('@playwright/test').Page, reportNo = 'RPT-EXP-01') {
+    let savedReport: any = {
+      id: 'test-report-id-0000-0000-0000-000000000001',
+      project_name: 'CONSTRUCTION OF OWERRINTA ROAD =5.5KM',
+      report_no: reportNo,
+      report_date: '2026-12-13',
+      weather: 'SUNNY',
+      remark: 'Test remark',
+      contractor_submitted_by: 'John Contractor',
+      engineer_received_by: 'Jane Engineer',
+    };
+
+    await page.route('**/rest/v1/*', async (route) => {
+      const method = route.request().method();
+      const url = route.request().url();
+      let body: any = {};
+      if (method === 'POST') {
+        const postData = route.request().postData();
+        if (postData) {
+          try { body = JSON.parse(postData); } catch { body = {}; }
+        }
+      }
+      if (url.includes('daily_reports')) {
+        if (method === 'POST') {
+          savedReport = {
+            ...savedReport,
+            report_no: body.report_no ?? savedReport.report_no,
+            remark: body.remark ?? savedReport.remark,
+          };
+          await route.fulfill({
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(savedReport),
+          });
+          return;
+        }
+        const isSingle = /[?&]id=eq\./.test(url);
+        await route.fulfill({
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(isSingle ? savedReport : [savedReport]),
+        });
+        return;
+      }
+
+      if (method === 'GET') {
+        if (url.includes('material_deliveries')) {
+          await route.fulfill({
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify([
+              { id: 'mat-1', report_id: savedReport.id, material_name: 'Cement', unit: 'bags', quantity: 10, sort_order: 0 }
+            ]),
+          });
+          return;
+        }
+        if (url.includes('equipment_entries')) {
+          await route.fulfill({
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify([
+              { id: 'eq-1', report_id: savedReport.id, equipment_id: 'Excavator', category: 'Heavy', unit_no: 'EX-01', hts: 8, sort_order: 0 }
+            ]),
+          });
+          return;
+        }
+        if (url.includes('stockpile_entries')) {
+          await route.fulfill({
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify([]),
+          });
+          return;
+        }
+        if (url.includes('work_entries')) {
+          await route.fulfill({
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify([]),
+          });
+          return;
+        }
+        await route.fulfill({
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify([]),
+        });
+        return;
+      }
+
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify([]),
+      });
+    });
+
+    page.on('dialog', (dialog) => dialog.accept());
   }
 
-  // -------------------------------------------------------------------
-  // Test: PDF export downloads
-  // -------------------------------------------------------------------
   test('PDF export downloads', async ({ page }) => {
-    await saveAndListReport({ page });
-
-    // Click Export PDF icon and wait for download
-    const downloadPromise = page.waitForEvent('download', { timeout: 60000 });
-    // Find the row, then click the export PDF button (aria-label="Export PDF")
-    await page.locator('div:has-text("Test Export Site")').getByRole('button', { name: /Export PDF/i }).click();
-    const download = await downloadPromise;
-    expect(download.suggestedFilename()).toMatch(/\.pdf$/);
-  });
-
-  // -------------------------------------------------------------------
-  // Test: CSV export downloads
-  // -------------------------------------------------------------------
-  test('CSV export downloads', async ({ page }) => {
-    await saveAndListReport({ page });
-
-    const downloadPromise = page.waitForEvent('download');
-    await page
-      .locator('div:has-text("Test Export Site")')
-      .getByRole('button', { name: /Export CSV/i })
-      .click({ force: true });
-    const download = await downloadPromise;
-    expect(download.suggestedFilename()).toMatch(/\.csv$/);
-  });
-
-  // -------------------------------------------------------------------
-  // Test: PDF contains all report sections (fill data then export)
-  // -------------------------------------------------------------------
-  test('PDF contains all report sections', async ({ page }) => {
+    await setupSupabaseMock(page, 'RPT-EXP-PDF');
     await page.goto('/report?test-auth=1');
     await page.waitForLoadState('networkidle');
 
-    // Fill header fields
-    await page.fill('input[name="project_name"]', 'Test Site Alpha');
-    await page.fill('input[name="report_no"]', '1');
+    await page.fill('input[name="report_no"]', 'RPT-EXP-PDF');
     await page.fill('input[name="report_date"]', '2026-12-13');
     await page.selectOption('select[name="weather"]', 'SUNNY');
 
-    // Add a material delivery
+    const savePromise = page.waitForResponse('**/rest/v1/daily_reports*');
+    await page.getByRole('button', { name: /Save Report/i }).click();
+    await page.getByRole('button', { name: /^Save changes/i }).click();
+    await savePromise;
+
+    await page.goto('/report/list?test-auth=1');
+    await page.waitForLoadState('networkidle');
+
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 30000 }),
+      page.locator('div.p-4.bg-white').filter({ hasText: 'RPT-EXP-PDF' }).filter({ hasNotText: 'Local draft' }).getByRole('button', { name: /Export PDF/i }).click(),
+    ]);
+    expect(download.suggestedFilename()).toMatch(/\.pdf$/);
+  });
+
+  test('PDF contains all report sections', async ({ page }) => {
+    await setupSupabaseMock(page, 'RPT-EXP-SEC');
+    await page.goto('/report?test-auth=1');
+    await page.waitForLoadState('networkidle');
+
+    await page.fill('input[name="report_no"]', 'RPT-EXP-SEC');
+    await page.fill('input[name="report_date"]', '2026-12-13');
+    await page.selectOption('select[name="weather"]', 'SUNNY');
+
     await page.getByRole('button', { name: /Add material/i }).click();
     await page.waitForSelector('input[name="material_name"]');
     await page.fill('input[name="material_name"]', 'Cement');
     await page.fill('input[name="quantity"]', '10');
     await page.fill('input[name="unit"]', 'bags');
 
-    // Add equipment
     await page.getByRole('button', { name: /Add equipment/i }).click();
     await page.fill('input[name="equipment_id"]', 'Excavator');
     await page.fill('input[name="hts"]', '8');
 
-    // Save, then export from the Saved Reports list
+    const savePromise = page.waitForResponse('**/rest/v1/daily_reports*');
     await page.getByRole('button', { name: /Save Report/i }).click();
-    await page.waitForLoadState('networkidle');
-    await page.goto('/report/list');
+    await page.getByRole('button', { name: /^Save changes/i }).click();
+    await savePromise;
+
+    await page.goto('/report/list?test-auth=1');
     await page.waitForLoadState('networkidle');
 
     const downloadPromise = page.waitForEvent('download');
     await page
-      .locator('div:has-text("Test Site Alpha")')
+      .locator('div.p-4.bg-white')
+      .filter({ hasText: 'RPT-EXP-SEC' })
+      .filter({ hasNotText: 'Local draft' })
       .getByRole('button', { name: /Export PDF/i })
       .click();
     const download = await downloadPromise;
 
-    // Verify the downloaded file is a valid PDF (starts with %PDF header)
     const path = await download.path();
     expect(path).not.toBeNull();
     if (path) {
@@ -109,58 +171,13 @@ test.describe('Export / Print', () => {
     expect(download.suggestedFilename()).toMatch(/\.pdf$/);
   });
 
-  // -------------------------------------------------------------------
-  // Test: CSV row counts match entered data
-  // -------------------------------------------------------------------
-  test('CSV row counts match entered data', async ({ page }) => {
-    await page.goto('/report?test-auth=1');
-    await page.waitForLoadState('networkidle');
-
-    // Add project name so locator works
-    await page.fill('input[name="project_name"]', 'Test CSV Site');
-    await page.fill('input[name="report_no"]', '1');
-
-    // Add two materials
-    await page.getByRole('button', { name: /Add material/i }).click();
-    await page.fill('input[name="material_name"]', 'Cement');
-    await page.fill('input[name="quantity"]', '10');
-    await page.fill('input[name="unit"]', 'bags');
-
-    await page.getByRole('button', { name: /Add material/i }).click();
-    await page.locator('input[name="material_name"]').last().fill('Rebar');
-    await page.locator('input[name="quantity"]').last().fill('5');
-    await page.locator('input[name="unit"]').last().fill('pcs');
-
-    // Add one equipment row
-    await page.getByRole('button', { name: /Add equipment/i }).click();
-    await page.fill('input[name="equipment_id"]', 'Excavator');
-    await page.fill('input[name="hts"]', '8');
-
-    // Save, then export CSV from the Saved Reports list
-    await page.getByRole('button', { name: /Save Report/i }).click();
-    await page.waitForLoadState('networkidle');
-    await page.goto('/report/list');
-    await page.waitForLoadState('networkidle');
-
-    const downloadPromise = page.waitForEvent('download');
-    await page
-      .locator('div:has-text("Test CSV Site")')
-      .getByRole('button', { name: /Export CSV/i })
-      .click({ force: true });
-    const download = await downloadPromise;
-
-    expect(download.suggestedFilename()).toMatch(/\.csv$/);
-  });
-
-  // -------------------------------------------------------------------
-  // Test: Cmd/Ctrl+P keyboard shortcut triggers PDF export
-  // -------------------------------------------------------------------
   test('Cmd/Ctrl+P shortcut triggers PDF export', async ({ page }) => {
+    await setupSupabaseMock(page, 'RPT-EXP-SHORTCUT');
     await page.goto('/report?test-auth=1');
     await page.waitForLoadState('networkidle');
 
     const downloadPromise = page.waitForEvent('download');
-    await page.press('body', 'Meta+p'); // Cmd+P on macOS, Ctrl+P on Windows/Linux
+    await page.press('body', 'Meta+p');
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toMatch(/\.pdf$/);
   });

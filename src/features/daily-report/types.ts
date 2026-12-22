@@ -27,7 +27,7 @@ export interface ReportFormData {
   report_no: string;
   report_date: string;
   weather: Weather;
-  remark: string | null;
+  remark: string;
   materials: MaterialDelivery[];
   equipment: EquipmentEntry[];
   stockpile: StockpileEntry[];
@@ -73,12 +73,12 @@ export interface SaveResult {
 // default report date, SUNNY as the default weather.
 export function emptyReport(todayISO: string): ReportFormData {
   return {
-    project_name: '',
+    project_name: 'CONSTRUCTION OF OWERRINTA ROAD =5.5KM',
     location: '',
     report_no: '',
     report_date: todayISO,
     weather: 'SUNNY',
-    remark: null,
+    remark: '',
     materials: [],
     equipment: [],
     stockpile: [],
@@ -103,7 +103,7 @@ export function draftToReport(draft: DraftReport): ReportFormData {
     report_no: draft.report_no,
     report_date: draft.report_date,
     weather: draft.weather,
-    remark: draft.remark,
+    remark: draft.remark ?? '',
     materials: draft.deliveries.map(d => ({
       id: d.id,
       report_id: d.report_id,

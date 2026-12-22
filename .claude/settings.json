@@ -1,0 +1,61 @@
+{
+  "hooks": {
+    "format": {
+      "onEdit": {
+        "command": "pnpm exec prettier --write ${file}"
+      }
+    }
+  },
+  "permissions": {
+    "allow": [
+      { "command": "pnpm install", "description": "Install dependencies" },
+      { "command": "pnpm dev", "description": "Start Vite dev server" },
+      { "command": "pnpm build", "description": "Build for production" },
+      { "command": "pnpm preview", "description": "Preview production build" },
+      { "command": "pnpm test", "description": "Run Vitest unit tests" },
+      { "command": "pnpm test:e2e", "description": "Run Playwright e2e tests" },
+      { "command": "pnpm typecheck", "description": "TypeScript typecheck" },
+      { "command": "pnpm lint", "description": "Run ESLint" },
+      { "command": "pnpm format", "description": "Run Prettier" },
+      { "command": "git status", "description": "Show working tree status" },
+      { "command": "git diff", "description": "Show working tree diff" },
+      { "command": "git log", "description": "Show commit history" },
+      { "command": "pnpm exec playwright test", "description": "Run Playwright directly" },
+      { "command": "pnpm exec vitest run", "description": "Run Vitest directly" },
+      { "command": "pnpm exec prettier --write .", "description": "Format all files with Prettier" },
+      { "command": "pnpm exec tsc --noEmit", "description": "TypeScript check directly" },
+      { "command": "pnpm exec eslint . --ext ts,tsx --max-warnings 0", "description": "Lint directly" },
+      { "command": "pnpm exec vite", "description": "Vite dev server directly" },
+      { "command": "pnpm exec vite build", "description": "Vite build directly" }
+    ],
+    "shell": {
+      "allowed": [
+        "pnpm install",
+        "pnpm dev",
+        "pnpm build",
+        "pnpm preview",
+        "pnpm test",
+        "pnpm test:e2e",
+        "pnpm typecheck",
+        "pnpm lint",
+        "pnpm format",
+        "git status",
+        "git diff",
+        "git log",
+        "pnpm exec playwright test",
+        "pnpm exec vitest run",
+        "pnpm exec prettier --write .",
+        "pnpm exec tsc --noEmit",
+        "pnpm exec eslint . --ext ts,tsx --max-warnings 0",
+        "pnpm exec vite",
+        "pnpm exec vite build"
+      ]
+    }
+  },
+  "mcp": {
+    "enabled": {
+      "supabase": { "enabled": true },
+      "playwright": { "enabled": true }
+    }
+  }
+}
