@@ -1,69 +1,152 @@
 // -------------------------------------------------------------------
 // Imports
 // -------------------------------------------------------------------
-// useState manages form fields and feedback.
-// useNavigate redirects to /login after a successful password reset.
-// useAuth is the Zustand store that wraps Supabase auth (updateUser).
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
+import { supabase } from '@/lib/supabase';
+import { motion } from 'framer-motion';
+import { Lock, ArrowLeft, Eye, EyeOff, CheckCircle2, Loader2, AlertCircle, KeyRound } from 'lucide-react';
 
 // -------------------------------------------------------------------
-// Component
+// Component: ResetPassword
 // -------------------------------------------------------------------
-// ResetPassword handles the Supabase PASSWORD_RECOVERY flow. A user who
-// clicked the reset link in their email lands here (via /reset-password)
-// and sets/confirms a new password via supabase.auth.updateUser({ password }).
 export function ResetPassword() {
-  // -------------------------------------------------------------------
-  // Types / State
-  // -------------------------------------------------------------------
-  // newPassword / confirmNewPassword : the new password inputs
-  // message / error                  : transient feedback shown to the user
-  // submitting                       : true while updateUser is in flight
   const navigate = useNavigate();
   const { updatePassword } = useAuth();
 
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [verifying, setVerifying] = useState(true);
+  const [hasValidSession, setHasValidSession] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  // -------------------------------------------------------------------
-  // Event Handlers
-  // -------------------------------------------------------------------
-  // handleSubmit validates the two fields match, then calls
-  // updatePassword via the auth store. On success it redirects to /login.
+  useEffect(() => {
+    let isMounted = true;
+
+    const verifyResetToken = async () => {
+      try {
+        const searchParams = new URLSearchParams(window.location.search);
+        const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+
+        const code = searchParams.get('code') || hashParams.get('code');
+        const tokenHash = searchParams.get('token_hash') || hashParams.get('token_hash');
+        const type = searchParams.get('type') || hashParams.get('type');
+
+        if (code) {
+          const { error: exchangeErr } = await supabase.auth.exchangeCodeForSession(code);
+          if (exchangeErr) {
+            console.error('Code exchange failed:', exchangeErr.message);
+          }
+        } else if (tokenHash && type === 'recovery') {
+          const { error: otpErr } = await supabase.auth.verifyOtp({
+            token_hash: tokenHash,
+            type: 'recovery',
+          });
+          if (otpErr) {
+            console.error('OTP verification failed:', otpErr.message);
+          }
+        }
+
+        // Check if we now have an active session
+        const { data: { session } } = await supabase.auth.getSession();
+        if (isMounted) {
+          if (session) {
+            setHasValidSession(true);
+            // Clean sensitive params from URL
+            window.history.replaceState({}, document.title, window.location.pathname);
+          } else {
+            setHasValidSession(false);
+            setError('Auth session missing or expired. Please request a new password reset link.');
+          }
+        }
+      } catch (err: unknown) {
+        if (isMounted) {
+          setHasValidSession(false);
+          setError('Failed to verify reset link. Please request a new one.');
+        }
+      } finally {
+        if (isMounted) {
+          setVerifying(false);
+        }
+      }
+    };
+
+    verifyResetToken();
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (isMounted) {
+        if (event === 'PASSWORD_RECOVERY' || session) {
+          setHasValidSession(true);
+          setVerifying(false);
+        }
+      }
+    });
+
+    return () => {
+      isMounted = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  const getPasswordStrength = (pwd: string) => {
+    if (!pwd) return { level: 'none', width: '0%', color: '', label: '' };
+    const hasLength8 = pwd.length >= 8;
+    const hasLower = /[a-z]/.test(pwd);
+    const hasUpper = /[A-Z]/.test(pwd);
+    const hasNumber = /[0-9]/.test(pwd);
+    const hasSpecial = /[^A-Za-z0-9]/.test(pwd);
+
+    const classesCount = [hasLower, hasUpper, hasNumber, hasSpecial].filter(Boolean).length;
+
+    if (hasLength8 && hasLower && hasUpper && hasNumber && hasSpecial) {
+      return { level: 'strong', width: '100%', color: 'bg-emerald-600', label: 'Strong' };
+    } else if (pwd.length >= 6 && (classesCount >= 2 || (hasLength8 && classesCount >= 1))) {
+      return { level: 'medium', width: '66%', color: 'bg-amber-500', label: 'Medium' };
+    } else {
+      return { level: 'weak', width: '33%', color: 'bg-rose-500', label: 'Weak' };
+    }
+  };
+
+  const strength = getPasswordStrength(newPassword);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setMessage('');
     setError('');
-    setSubmitting(true);
 
-    if (newPassword !== confirmNewPassword) {
-      setError('New password and confirmation do not match.');
-      setSubmitting(false);
+    if (!hasValidSession) {
+      setError('Auth session missing or expired. Please request a new password reset link.');
+      return;
+    }
+
+    if (!newPassword) {
+      setError('Pls type in your password');
       return;
     }
     if (newPassword.length < 6) {
-      setError('Password must be at least 6 characters.');
-      setSubmitting(false);
+      setError('Password must be at least 6 characters');
       return;
     }
+    if (newPassword !== confirmNewPassword) {
+      setError('Passwords do not match');
+      return;
+    }
+
+    setSubmitting(true);
 
     try {
       const { error: err } = await updatePassword(newPassword);
       if (err) {
         setError(err.message || 'Failed to reset password.');
       } else {
-        setMessage('Password reset successfully. You can now sign in.');
-        setNewPassword('');
-        setConfirmNewPassword('');
-        // Short delay so the user can read the success message, then go to login.
-        setTimeout(() => {
-          navigate('/login');
-        }, 1500);
+        await supabase.auth.signOut();
+        sessionStorage.setItem('cedars_password_updated', '1');
+        navigate('/login?password_updated=1', { replace: true });
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'An unexpected error occurred.');
@@ -72,74 +155,154 @@ export function ResetPassword() {
     }
   };
 
-  // -------------------------------------------------------------------
-  // UI Rendering
-  // -------------------------------------------------------------------
-  // Centered card with new-password + confirm inputs, a submit button,
-  // and feedback callouts. Reachable only via the reset link from email.
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
-      <div className="w-full max-w-md bg-white rounded-xl shadow-sm border border-slate-200 p-8">
-        <h1 className="text-2xl font-semibold text-slate-900 mb-6">Reset Password</h1>
+    <div className="min-h-screen bg-slate-50/70 flex items-center justify-center p-4">
+      <motion.div
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="w-full max-w-md bg-white rounded-2xl shadow-xl shadow-slate-200/50 border border-slate-200/80 p-8"
+      >
+        <div className="flex items-center gap-3 mb-6">
+          <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600">
+            <Lock className="w-5 h-5" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold text-slate-900">Set New Password</h1>
+            <p className="text-xs text-slate-500">Please enter your secure new password below.</p>
+          </div>
+        </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              New Password
-            </label>
-            <input
-              type="password"
-              required
-              minLength={6}
-              autoComplete="new-password"
-              className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-slate-500 focus:border-transparent outline-none"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-            />
+        {verifying ? (
+          <div className="py-12 flex flex-col items-center justify-center text-center space-y-3">
+            <Loader2 className="w-8 h-8 text-emerald-600 animate-spin" />
+            <p className="text-sm font-medium text-slate-700">Verifying reset link...</p>
           </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Confirm New Password
-            </label>
-            <input
-              type="password"
-              required
-              autoComplete="new-password"
-              className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-slate-500 focus:border-transparent outline-none"
-              value={confirmNewPassword}
-              onChange={(e) => setConfirmNewPassword(e.target.value)}
-            />
+        ) : !hasValidSession ? (
+          <div className="py-8 flex flex-col items-center text-center space-y-4">
+            <div className="p-3 rounded-full bg-rose-50 text-rose-600">
+              <AlertCircle className="w-8 h-8" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">Auth session missing or expired</h3>
+              <p className="text-xs text-slate-500 mt-1 max-w-xs">
+                Your password reset link is invalid, has expired, or has already been used.
+              </p>
+            </div>
+            <Link
+              to="/forgot-password"
+              className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-semibold text-xs transition-all shadow-sm inline-flex items-center justify-center gap-2"
+            >
+              <KeyRound className="w-4 h-4" /> Request a new reset link
+            </Link>
           </div>
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full px-4 py-2 bg-slate-900 text-white rounded-md font-medium disabled:opacity-60"
-          >
-            {submitting ? 'Resetting...' : 'Reset Password'}
-          </button>
-        </form>
+        ) : (
+          <form onSubmit={handleSubmit} noValidate className="space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+                New Password
+              </label>
+              <div className="relative">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  placeholder="••••••••"
+                  className="w-full pl-3.5 pr-10 py-2.5 bg-slate-50/50 border border-slate-300 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 outline-none transition-all"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors p-1"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+              {newPassword.length > 0 && (
+                <div className="mt-2 space-y-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-500 font-medium">Password strength:</span>
+                    <span className={`font-semibold ${
+                      strength.level === 'weak' ? 'text-rose-600' :
+                      strength.level === 'medium' ? 'text-amber-600' : 'text-emerald-600'
+                    } flex items-center gap-1`}>
+                      {strength.label}
+                      {strength.level === 'strong' && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 inline" />}
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full bg-slate-200 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full ${strength.color} transition-all duration-300`}
+                      style={{ width: strength.width }}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+                Confirm New Password
+              </label>
+              <div className="relative">
+                <input
+                  type={showConfirmPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  placeholder="••••••••"
+                  className="w-full pl-3.5 pr-10 py-2.5 bg-slate-50/50 border border-slate-300 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 outline-none transition-all"
+                  value={confirmNewPassword}
+                  onChange={(e) => setConfirmNewPassword(e.target.value)}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                  aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors p-1"
+                >
+                  {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white rounded-xl font-semibold text-sm shadow-sm transition-all disabled:opacity-60"
+            >
+              {submitting ? 'Updating Password...' : 'Save / Update Password'}
+            </button>
+          </form>
+        )}
 
         {message && (
-          <div className="mt-4 p-3 rounded-md bg-green-50 text-green-800 text-sm">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="mt-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium"
+          >
             {message}
-          </div>
+          </motion.div>
         )}
-        {error && (
-          <div className="mt-4 p-3 rounded-md bg-red-50 text-red-800 text-sm">
+        {error && !verifying && hasValidSession && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="mt-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"
+          >
             {error}
-          </div>
+          </motion.div>
         )}
 
-        <p className="mt-6 text-sm text-slate-600 text-center">
-          Remember your password?{' '}
-          <a
-            href="/login"
-            className="text-blue-600 font-medium underline underline-offset-4 hover:text-blue-800"
+        <div className="mt-6 pt-6 border-t border-slate-100 text-center">
+          <Link
+            to="/login"
+            className="text-xs text-slate-600 hover:text-slate-900 inline-flex items-center gap-1.5 font-semibold transition-colors"
           >
-            Sign in
-          </a>
-        </p>
-      </div>
+            <ArrowLeft className="w-4 h-4" /> Return to Sign In
+          </Link>
+        </div>
+      </motion.div>
     </div>
   );
 }
+
+export default ResetPassword;

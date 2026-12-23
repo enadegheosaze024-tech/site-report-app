@@ -1,20 +1,6 @@
 // -------------------------------------------------------------------
 // Imports
 // -------------------------------------------------------------------
-// React hooks: useState for draft/sync state, useEffect for mount
-// load and auto-save.
-// useOfflineDraft: IndexedDB CRUD hook for offline draft persistence.
-// useReportEditor: all event handlers extracted to keep this page
-// under the 300-line app-file limit.
-// SyncStatus type + reportDraftStore from idb.ts for typed sync
-// status and listing existing drafts.
-// ReportFormData + emptyReport from daily-report types (single source).
-// Section components composing the full daily report workflow.
-// SyncBanner (global offline banner) + SyncBadge (per-record sync).
-// Zero-safe calc helpers from utils.ts.
-// formatDate from lib/utils.
-// Link for navigation.
-// useAuth for sign-out action.
 import { useEffect, useRef, useState, useMemo, type Dispatch, type SetStateAction } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
@@ -50,15 +36,11 @@ import {
   distinctWorkItemCount,
 } from '@/features/daily-report/utils';
 import { formatDate } from '@/lib/utils';
+import { motion } from 'framer-motion';
 
 // -------------------------------------------------------------------
 // Component: ReportEditor
 // -------------------------------------------------------------------
-// Top-level daily report editor page. Composes all report sections
-// (header, materials, equipment, stockpile, work, sign-off) and
-// persists the draft to IndexedDB via useOfflineDraft. Shows the
-// global SyncBanner when offline and a per-record SyncBadge.
-// No links to the private cash ledger — ledger isolation rule.
 export function ReportEditor() {
   const navigate = useNavigate();
   const { signOut, loading: authLoading } = useAuth();
@@ -152,6 +134,11 @@ export function ReportEditor() {
     setData(emptyReport(today));
     setSyncStatus('synced');
     setIsDirty(false);
+    if (pendingActionRef.current) {
+      const cb = pendingActionRef.current;
+      pendingActionRef.current = null;
+      cb();
+    }
   };
 
   const DRAFT_ID_PREFIX = STORAGE_KEYS.DRAFT_PREFIX.replace(':', '-');
@@ -181,9 +168,6 @@ export function ReportEditor() {
 
   useKeyboardShortcuts(shortcuts);
 
-  // -------------------------------------------------------------------
-  // Event Handlers (extracted to useReportEditor hook)
-  // -------------------------------------------------------------------
   const {
     onHeaderChange,
     onAddMaterial,
@@ -205,14 +189,9 @@ export function ReportEditor() {
     onNewReport: newReport,
   });
 
-  // -------------------------------------------------------------------
-  // Data Loading: load a saved report from Supabase when a route id is
-  // present; otherwise load the latest IndexedDB draft or start empty.
-  // -------------------------------------------------------------------
   useEffect(() => {
     let mounted = true;
     const loadDraft = async () => {
-      // Opening a saved report for editing: /report/:id
       if (reportIdParam) {
         const testAuth = typeof window !== 'undefined' && (
           new URLSearchParams(window.location.search).get('test-auth') === '1' ||
@@ -226,8 +205,6 @@ export function ReportEditor() {
             .eq('id', reportIdParam)
             .single();
 
-          // Cast report to DailyReport since .single() on the manual Database
-          // type does not narrow to DailyReport under strict TS.
           const savedReport = report as DailyReport | null;
 
           if (reportError || !savedReport) {
@@ -236,7 +213,6 @@ export function ReportEditor() {
             return;
           }
 
-          // Fetch section tables for this report.
           const [materials, equipment, stockpile, work] = await Promise.all([
             supabase.from('material_deliveries').select('*').eq('report_id', reportIdParam),
             supabase.from('equipment_entries').select('*').eq('report_id', reportIdParam),
@@ -247,8 +223,6 @@ export function ReportEditor() {
           const sectionData = (res: { data: any[] | null; error: unknown }) =>
             (res.data || []).map((row: any) => ({
               ...row,
-              // Strip sync-only / IndexedDB-only fields so child components
-              // receive clean domain-shaped entries.
               local_id: undefined,
               sync_status: undefined,
             }));
@@ -280,9 +254,6 @@ export function ReportEditor() {
           }
         };
 
-        // Under test-auth bypass there is no real Supabase session, so skip
-        // auth-dependent getUser() here too. REST calls are intercepted by the
-        // E2E fetch mock; the mock is keyed off the URL path, not auth state.
         if (testAuth) {
           await loadSaved();
           return;
@@ -297,7 +268,6 @@ export function ReportEditor() {
         return;
       }
 
-      // No route id: check if ?new=1 is requested, otherwise load latest draft
       const searchParams = new URLSearchParams(window.location.search);
       const isNew = searchParams.get('new') === '1';
 
@@ -340,11 +310,6 @@ export function ReportEditor() {
     };
   }, [reportIdParam]);
 
-  // -------------------------------------------------------------------
-  // Data Saving
-  // -------------------------------------------------------------------
-  // Auto-save the draft to IndexedDB whenever data changes. Marks
-  // pending while saving, synced on success, conflict on failure.
   useEffect(() => {
     if (data === null || localId === null || loading) return;
     const run = ++saveRun.current;
@@ -384,13 +349,8 @@ export function ReportEditor() {
     return null;
   }
 
-  // -------------------------------------------------------------------
-  // UI Rendering
-  // -------------------------------------------------------------------
-  // handleSignOut calls signOut from the auth store.
   const handleSignOut = async () => {
     await signOut();
-    // Redirect is handled by the auth listener in App.tsx / ProtectedRoute
   };
 
   const handleSaveReport = async () => {
@@ -414,10 +374,6 @@ export function ReportEditor() {
     }
     setSyncStatus('pending');
     try {
-      // Test-only bypass: skip real Supabase auth when ?test-auth=1 is in the URL.
-      // This mirrors the ProtectedRoute bypass so E2E tests can save without a
-      // real Supabase session. The REST calls are still intercepted by the test's
-      // fetch mock, so no real network request reaches Supabase.
       const testAuth = typeof window !== 'undefined' && (
         new URLSearchParams(window.location.search).get('test-auth') === '1' ||
         sessionStorage.getItem('test-auth') === '1'
@@ -427,7 +383,7 @@ export function ReportEditor() {
       let savedReport: DailyReport | null = null;
 
       if (testAuth) {
-        userId = 'test-user-0000-0000-000000000001';
+        userId = 'test-user-0000-0000-0000-000000000001';
       } else {
         const { data: authData, error: authError } = await supabase.auth.getUser();
         if (authError || !authData?.user) {
@@ -448,10 +404,8 @@ export function ReportEditor() {
 
       const report = await saveReportToSupabase(reportDataToSave, userId!);
       savedReport = report as DailyReport;
-
       const reportId = savedReport.id as string;
 
-      // Persist the synced report (with Supabase id) to IndexedDB
       await reportDraftStore.put<ReportFormData>({
         local_id: localId || `${DRAFT_ID_PREFIX}${Date.now()}`,
         data: { ...reportDataToSave, id: reportId },
@@ -461,23 +415,20 @@ export function ReportEditor() {
       });
 
       setSyncStatus('synced');
-
-      console.log('Resetting editor to empty report.');
-      // Reset editor to a clean fresh template with all totals at 0
       const today = new Date().toISOString().slice(0, 10);
       const newLocalId = `${DRAFT_ID_PREFIX}${Date.now()}`;
       setLocalId(newLocalId);
       setData(emptyReport(today));
       setSyncStatus('synced');
-    } catch (err) {
-      const message = err instanceof Error
-        ? err.message
-        : typeof err === 'object' && err != null && 'message' in (err as Record<string, unknown>)
-          ? String((err as Record<string, unknown>).message)
-          : String(err);
-      console.error('Save report failed:', err);
 
-      // Offline fallback: persist draft with pending status for later sync
+      if (pendingActionRef.current) {
+        const cb = pendingActionRef.current;
+        pendingActionRef.current = null;
+        cb();
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error('Save report failed:', err);
       try {
         await reportDraftStore.put<ReportFormData>({
           local_id: localId || `${DRAFT_ID_PREFIX}${Date.now()}`,
@@ -489,98 +440,108 @@ export function ReportEditor() {
       } catch (idbErr) {
         console.error('IndexedDB fallback save failed:', idbErr);
       }
-
       setSyncStatus('conflict');
       alert(`Failed to save report to Supabase: ${message}`);
     }
   };
 
-  // Shell: SyncBanner + page header with sync badge and navigation,
-  // then all report sections in a single scrollable column, plus a
-  // zero-safe totals strip.
   return (
-    <div className="min-h-screen bg-slate-50 p-4 sm:p-6">
+    <div className="min-h-screen bg-slate-50/70 p-4 sm:p-8">
       <SyncBanner />
       <div className="max-w-4xl mx-auto space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-4">
+        {/* Top Header Bar */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl shadow-sm border border-slate-200/80">
           <div className="flex-1">
-            <h1 className="text-xl font-semibold text-slate-900">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold mb-2">
+              Cedars Daily Log
+            </div>
+            <h1 className="text-xl font-bold text-slate-950">
               Daily Site Report
             </h1>
-            <p className="text-sm text-slate-500">
-              {formatDate(data.report_date)} —{' '}
-              {data.project_name || 'Untitled Report'}
+            <p className="text-xs text-slate-500 mt-0.5">
+              {formatDate(data.report_date)} — {data.project_name || 'Untitled Project'}
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5 flex-wrap">
             <Link
               to="/settings"
               onClick={(e) => handleNavClick(e, () => navigate('/settings'))}
-              className="px-3 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 hover:text-slate-900 transition-colors"
+              className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 transition-all"
             >
               Settings
             </Link>
             <button
               onClick={(e) => handleNavClick(e, handleSignOut)}
               disabled={authLoading}
-              className="px-3 py-1.5 text-sm font-medium text-red-600 bg-white border border-red-200 rounded-md hover:bg-red-50 hover:text-red-700 disabled:opacity-50 transition-colors"
+              className="px-3.5 py-2 text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 disabled:opacity-50 transition-all"
             >
               {authLoading ? '...' : 'Sign Out'}
             </button>
             <Link
               to="/report/list"
               onClick={(e) => handleNavClick(e, () => navigate('/report/list'))}
-              className="px-3 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 hover:text-slate-900 transition-colors"
+              className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 transition-all"
             >
               Saved Reports
             </Link>
+
             <div className="relative" ref={saveMenuRef}>
               <button
                 onClick={() => setShowSaveMenu((prev) => !prev)}
-                className="px-3 py-1.5 text-sm font-medium text-white bg-green-600 rounded-md hover:bg-green-700 transition-colors flex items-center gap-1.5"
+                className="px-4 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-xl hover:bg-emerald-700 transition-all shadow-sm flex items-center gap-1.5"
               >
                 Save Report
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
                 </svg>
               </button>
               {showSaveMenu && (
-                <div className="absolute right-0 mt-2 w-56 bg-white border border-slate-200 rounded-md shadow-lg py-1 z-50">
-                  <button
-                    onClick={() => {
-                      setShowSaveMenu(false);
-                      handleSaveReport();
-                    }}
-                    className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-100 flex items-center justify-between"
-                  >
-                    <span className="font-medium text-green-600">Save changes</span>
-                    <span className="text-xs text-slate-400">(save)</span>
-                  </button>
-                  <button
-                    onClick={() => {
-                      setShowSaveMenu(false);
-                      handleDiscardChanges();
-                    }}
-                    className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-100 flex items-center justify-between"
-                  >
-                    <span className="font-medium text-red-600">Don't save changes</span>
-                    <span className="text-xs text-slate-400">(cancel)</span>
-                  </button>
-                </div>
+                <motion.div
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="absolute right-0 mt-2 w-64 bg-white border border-slate-200 rounded-2xl shadow-xl p-3 z-50"
+                >
+                  <p className="text-xs font-semibold text-slate-900 mb-2">Save changes to report?</p>
+                  <div className="flex flex-col gap-1.5">
+                    <button
+                      onClick={() => {
+                        setShowSaveMenu(false);
+                        handleSaveReport();
+                      }}
+                      className="w-full text-left px-3 py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-xl transition-all"
+                    >
+                      Save changes
+                    </button>
+                    <button
+                      onClick={() => {
+                        setShowSaveMenu(false);
+                        handleDiscardChanges();
+                      }}
+                      className="w-full text-left px-3 py-2 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-xl transition-all"
+                    >
+                      Don't save changes (discard)
+                    </button>
+                  </div>
+                </motion.div>
               )}
             </div>
+
             <div className="relative" ref={exitMenuRef}>
               <button
                 onClick={() => setShowExitMenu((prev) => !prev)}
-                className="px-3 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors"
+                className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 transition-all"
               >
                 Exit App
               </button>
               {showExitMenu && (
-                <div className="absolute right-0 mt-2 w-64 bg-white border border-slate-200 rounded-md shadow-lg p-3 z-50">
-                  <p className="text-sm font-medium text-slate-900 mb-3">
-                    Are you sure you want to exit?
+                <motion.div
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="absolute right-0 mt-2 w-64 bg-white border border-slate-200 rounded-2xl shadow-xl p-4 z-50"
+                >
+                  <p className="text-xs font-semibold text-slate-900 mb-3">
+                    Are you sure you want to exit the app?
                   </p>
                   <div className="flex gap-2">
                     <button
@@ -588,100 +549,120 @@ export function ReportEditor() {
                         setShowExitMenu(false);
                         handleExitApp();
                       }}
-                      className="flex-1 py-1.5 text-sm font-medium text-white bg-red-600 rounded-md hover:bg-red-700 transition-colors"
+                      className="flex-1 py-1.5 text-xs font-semibold text-white bg-rose-600 rounded-xl hover:bg-rose-700 transition-colors"
                     >
-                      Yes
+                      Yes, Exit
                     </button>
                     <button
                       onClick={() => setShowExitMenu(false)}
-                      className="flex-1 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors"
+                      className="flex-1 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 transition-colors"
                     >
-                      No
+                      Cancel
                     </button>
                   </div>
-                </div>
+                </motion.div>
               )}
             </div>
           </div>
         </div>
 
-        <ReportHeader
-          data={data}
-          onChange={onHeaderChange}
-          syncStatus={syncStatus}
-          saving={false}
-        />
+        {/* Section 1: Header */}
+        <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200/80">
+          <ReportHeader
+            data={data}
+            onChange={onHeaderChange}
+            syncStatus={syncStatus}
+            saving={false}
+          />
+        </div>
 
-        <MaterialDeliveriesTable
-          materials={data.materials}
-          onAdd={onAddMaterial}
-          onRemove={onRemoveMaterial}
-          onChange={onMaterialsChange}
-        />
+        {/* Section 2: Material Deliveries */}
+        <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200/80">
+          <MaterialDeliveriesTable
+            materials={data.materials}
+            onAdd={onAddMaterial}
+            onRemove={onRemoveMaterial}
+            onChange={onMaterialsChange}
+          />
+        </div>
 
-        <EquipmentTable
-          equipment={data.equipment}
-          onAdd={onAddEquipment}
-          onRemove={onRemoveEquipment}
-          onChange={onEquipmentChange}
-        />
+        {/* Section 3: Equipment Entries */}
+        <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200/80">
+          <EquipmentTable
+            equipment={data.equipment}
+            onAdd={onAddEquipment}
+            onRemove={onRemoveEquipment}
+            onChange={onEquipmentChange}
+          />
+        </div>
 
-        <StockpileTable
-          stockpile={data.stockpile}
-          onAdd={onAddStockpile}
-          onRemove={onRemoveStockpile}
-          onChange={onStockpileChange}
-        />
+        {/* Section 4: Material Stockpile */}
+        <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200/80">
+          <StockpileTable
+            stockpile={data.stockpile}
+            onAdd={onAddStockpile}
+            onRemove={onRemoveStockpile}
+            onChange={onStockpileChange}
+          />
+        </div>
 
-        <WorkTable
-          work={data.work}
-          onAdd={onAddWork}
-          onRemove={onRemoveWork}
-          onChange={onWorkChange}
-        />
+        {/* Section 5: Work Entries */}
+        <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200/80">
+          <WorkTable
+            work={data.work}
+            onAdd={onAddWork}
+            onRemove={onRemoveWork}
+            onChange={onWorkChange}
+          />
+        </div>
 
-        <SignOff
-          data={{
-            remark: data.remark,
-            contractor_submitted_by: data.contractor_submitted_by,
-            contractor_submitted_at: data.contractor_submitted_at,
-            engineer_received_by: data.engineer_received_by,
-            engineer_received_at: data.engineer_received_at,
-          }}
-          onChange={onSignOffChange}
-        />
+        {/* Section 6: Sign-off */}
+        <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200/80">
+          <SignOff
+            data={{
+              remark: data.remark,
+              contractor_submitted_by: data.contractor_submitted_by,
+              contractor_submitted_at: data.contractor_submitted_at,
+              engineer_received_by: data.engineer_received_by,
+              engineer_received_at: data.engineer_received_at,
+            }}
+            onChange={onSignOffChange}
+          />
+        </div>
 
-        {/* Totals strip */}
-        <div className="border border-slate-200 rounded-lg bg-white p-4">
-          <h2 className="text-sm font-semibold text-slate-900 mb-3">Totals</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-5 gap-4 text-sm">
-            <div>
-              <p className="text-xs text-slate-500">HTS (hrs)</p>
-              <p data-testid="hts-total" className="text-slate-900 font-mono">
+        {/* Totals Summary Strip */}
+        <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200/80">
+          <h2 className="text-sm font-bold text-slate-900 mb-4 uppercase tracking-wider">
+            Zero-Safe Report Totals
+          </h2>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
+            <div className="bg-slate-50 p-4 rounded-xl border border-slate-200/60">
+              <p className="text-[11px] font-semibold text-slate-500 uppercase">HTS (hrs)</p>
+              <p data-testid="hts-total" className="text-xl font-bold text-slate-900 font-mono mt-1 tabular-nums">
                 {totalHTS(data.equipment)}
               </p>
             </div>
-            <div>
-              <p className="text-xs text-slate-500">Equipment</p>
-              <p className="text-slate-900 font-mono">
+            <div className="bg-slate-50 p-4 rounded-xl border border-slate-200/60">
+              <p className="text-[11px] font-semibold text-slate-500 uppercase">Equipment Count</p>
+              <p className="text-xl font-bold text-slate-900 font-mono mt-1 tabular-nums">
                 {totalEquipmentCount(data.equipment)}
               </p>
             </div>
-            <div>
-              <p className="text-xs text-slate-500">Materials</p>
-              <p className="text-slate-900 font-mono">
+            <div className="bg-slate-50 p-4 rounded-xl border border-slate-200/60">
+              <p className="text-[11px] font-semibold text-slate-500 uppercase">Materials Count</p>
+              <p className="text-xl font-bold text-slate-900 font-mono mt-1 tabular-nums">
                 {distinctMaterialsCount(data.materials)}
               </p>
             </div>
-            <div>
-              <p className="text-xs text-slate-500">Stockpile</p>
-              <p className="text-slate-900 font-mono">
+            <div className="bg-slate-50 p-4 rounded-xl border border-slate-200/60">
+              <p className="text-[11px] font-semibold text-slate-500 uppercase">Stockpile Count</p>
+              <p className="text-xl font-bold text-slate-900 font-mono mt-1 tabular-nums">
                 {distinctStockpileCount(data.stockpile)}
               </p>
             </div>
-            <div>
-              <p className="text-xs text-slate-500">Work items</p>
-              <p className="text-slate-900 font-mono">
+            <div className="bg-slate-50 p-4 rounded-xl border border-slate-200/60 col-span-2 sm:col-span-1">
+              <p className="text-[11px] font-semibold text-slate-500 uppercase">Work Items</p>
+              <p className="text-xl font-bold text-slate-900 font-mono mt-1 tabular-nums">
                 {distinctWorkItemCount(data.work)}
               </p>
             </div>

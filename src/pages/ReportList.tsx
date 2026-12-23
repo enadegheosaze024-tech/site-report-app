@@ -14,6 +14,8 @@ import {
   shareReportPDF,
 } from '@/features/daily-report/utils/exportReport';
 import { formatDate } from '@/lib/utils';
+import { motion, AnimatePresence } from 'framer-motion';
+import { FileText, Plus, LogOut, Trash2, Edit3, Download, Share2, Search, CheckSquare, Square } from 'lucide-react';
 
 interface LocalDraftRow {
   local_id: string;
@@ -30,6 +32,7 @@ export function ReportList() {
   const [reports, setReports] = useState<DailyReport[]>([]);
   const [localDrafts, setLocalDrafts] = useState<LocalDraftRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
   const navigate = useNavigate();
 
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
@@ -207,13 +210,23 @@ export function ReportList() {
     }
   };
 
+  const filteredReports = reports.filter((r) =>
+    r.project_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    r.report_no.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    r.location.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  const filteredDrafts = localDrafts.filter((d) =>
+    (d.data.project_name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+    (d.data.report_no || '').toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
   const allItemKeys = [
-    ...reports.map((r) => `supabase:${r.id}`),
-    ...localDrafts.map((d) => `local:${d.local_id}`),
+    ...filteredReports.map((r) => `supabase:${r.id}`),
+    ...filteredDrafts.map((d) => `local:${d.local_id}`),
   ];
 
   const isAllSelected = allItemKeys.length > 0 && allItemKeys.every((k) => selectedItems.has(k));
-  const isSomeSelected = selectedItems.size > 0 && !isAllSelected;
 
   const handleToggleSelectAll = () => {
     if (isAllSelected) {
@@ -325,28 +338,30 @@ export function ReportList() {
         className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
         onClick={() => setPendingDelete(null)}
       />
-      <div className="relative z-[101] bg-white rounded-lg p-6 shadow-xl w-full max-w-sm">
-        <h2 className="text-lg font-semibold text-slate-900 mb-2">
-          Delete Report
-        </h2>
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95 }}
+        animate={{ opacity: 1, scale: 1 }}
+        className="relative z-[101] bg-white rounded-2xl p-6 shadow-xl border border-slate-200 w-full max-w-sm"
+      >
+        <h2 className="text-lg font-bold text-slate-900 mb-2">Delete Report</h2>
         <p className="text-sm text-slate-600 mb-6">
-          Are you sure you want to delete this report? This cannot be undone.
+          Are you sure you want to delete this report? This action cannot be undone.
         </p>
-        <div className="flex gap-2">
+        <div className="flex gap-3">
           <button
             onClick={handleConfirmDelete}
-            className="flex-1 py-2 text-sm font-medium text-white bg-red-600 rounded-md hover:bg-red-700 transition-colors"
+            className="flex-1 py-2.5 text-sm font-semibold text-white bg-rose-600 rounded-xl hover:bg-rose-700 transition-colors shadow-sm"
           >
-            Yes, delete
+            Yes, Delete
           </button>
           <button
             onClick={() => setPendingDelete(null)}
-            className="flex-1 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors"
+            className="flex-1 py-2.5 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 transition-colors"
           >
             Cancel
           </button>
         </div>
-      </div>
+      </motion.div>
     </div>
   ) : null;
 
@@ -356,60 +371,74 @@ export function ReportList() {
         className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
         onClick={() => setShareTarget(null)}
       />
-      <div className="relative z-[101] bg-white rounded-lg p-6 shadow-xl w-full max-w-sm">
-        <h2 className="text-lg font-semibold text-slate-900 mb-2">
-          Share Report
-        </h2>
-        <p className="text-sm text-slate-600 mb-6">
-          Share report as PDF?
-        </p>
-        <div className="flex gap-2 flex-col sm:flex-row">
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95 }}
+        animate={{ opacity: 1, scale: 1 }}
+        className="relative z-[101] bg-white rounded-2xl p-6 shadow-xl border border-slate-200 w-full max-w-sm"
+      >
+        <h2 className="text-lg font-bold text-slate-900 mb-2">Share Report</h2>
+        <p className="text-sm text-slate-600 mb-6">Share report document as PDF package?</p>
+        <div className="flex flex-col sm:flex-row gap-2">
           <button
             onClick={() => {
               setShareTarget(null);
               shareReportPDF(shareTarget);
             }}
-            className="flex-1 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors"
+            className="flex-1 py-2.5 text-sm font-semibold text-white bg-emerald-600 rounded-xl hover:bg-emerald-700 transition-colors shadow-sm flex items-center justify-center gap-2"
           >
-            Share as PDF
+            <Share2 className="w-4 h-4" /> Share PDF
           </button>
           <button
             onClick={() => setShareTarget(null)}
-            className="mt-2 sm:mt-0 sm:flex-1 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors"
+            className="flex-1 py-2.5 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 transition-colors"
           >
             Cancel
           </button>
         </div>
-      </div>
+      </motion.div>
     </div>
   ) : null;
 
   return (
-    <div className="min-h-screen bg-slate-50 p-4 sm:p-6">
+    <div className="min-h-screen bg-slate-50/70 p-4 sm:p-8">
       {deleteDialog}
       {shareDialog}
-      <div className="max-w-4xl mx-auto space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-4">
-          <h1 className="text-xl font-semibold text-slate-900">Saved Reports</h1>
+      <div className="max-w-5xl mx-auto space-y-6">
+        {/* Header Bar */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl shadow-sm border border-slate-200/80">
+          <div>
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold mb-2">
+              Cedars Workspace
+            </div>
+            <h1 className="text-2xl font-bold text-slate-900">Saved Site Reports</h1>
+            <p className="text-sm text-slate-500 mt-0.5">
+              Manage, export, and review submitted daily site logs and offline drafts.
+            </p>
+          </div>
+
           <div className="flex items-center gap-3">
             <Link
               to="/report?new=1"
-              className="px-3 py-1.5 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors"
+              className="px-4 py-2.5 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 rounded-xl transition-all shadow-sm flex items-center gap-2"
             >
-              New Report
+              <Plus className="w-4 h-4" /> New Report
             </Link>
 
             <div className="relative" ref={exitMenuRef}>
               <button
                 onClick={() => setShowExitMenu((prev) => !prev)}
-                className="px-3 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors"
+                className="px-4 py-2.5 text-sm font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-xl transition-all flex items-center gap-2"
               >
-                Exit App
+                <LogOut className="w-4 h-4 text-slate-500" /> Exit App
               </button>
               {showExitMenu && (
-                <div className="absolute right-0 mt-2 w-64 bg-white border border-slate-200 rounded-md shadow-lg p-3 z-50">
-                  <p className="text-sm font-medium text-slate-900 mb-3">
-                    Are you sure you want to exit?
+                <motion.div
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="absolute right-0 mt-2 w-64 bg-white border border-slate-200 rounded-2xl shadow-xl p-4 z-50"
+                >
+                  <p className="text-sm font-semibold text-slate-900 mb-3">
+                    Are you sure you want to exit the application?
                   </p>
                   <div className="flex gap-2">
                     <button
@@ -417,370 +446,278 @@ export function ReportList() {
                         setShowExitMenu(false);
                         handleExitApp();
                       }}
-                      className="flex-1 py-1.5 text-sm font-medium text-white bg-red-600 rounded-md hover:bg-red-700 transition-colors"
+                      className="flex-1 py-2 text-xs font-semibold text-white bg-rose-600 rounded-xl hover:bg-rose-700 transition-colors"
                     >
-                      Yes
+                      Yes, Exit
                     </button>
                     <button
                       onClick={() => setShowExitMenu(false)}
-                      className="flex-1 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors"
+                      className="flex-1 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 transition-colors"
                     >
-                      No
+                      Cancel
                     </button>
                   </div>
-                </div>
+                </motion.div>
               )}
             </div>
           </div>
         </div>
 
-        {!loading && allItemKeys.length > 0 && (
-          <div className="flex items-center justify-between bg-white border border-slate-200 p-3 rounded-lg">
-            <div className="flex items-center gap-3">
-              <input
-                type="checkbox"
-                aria-label="Select all reports"
-                checked={isAllSelected}
-                ref={(input) => {
-                  if (input) input.indeterminate = isSomeSelected;
-                }}
-                onChange={handleToggleSelectAll}
-                className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500"
-              />
-              <span className="text-sm font-medium text-slate-700">
-                {selectedItems.size > 0
-                  ? `${selectedItems.size} selected`
-                  : 'Select all'}
-              </span>
-            </div>
-
-            {selectedItems.size > 0 && (
-              <div className="relative" ref={bulkDeleteMenuRef}>
-                <button
-                  onClick={() => setShowBulkDeleteMenu((prev) => !prev)}
-                  className="px-3 py-1.5 text-sm font-medium text-white bg-red-600 rounded-md hover:bg-red-700 transition-colors flex items-center gap-1.5"
-                >
-                  Delete Selected ({selectedItems.size})
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                  </svg>
-                </button>
-                {showBulkDeleteMenu && (
-                  <div className="absolute right-0 mt-2 w-64 bg-white border border-slate-200 rounded-md shadow-lg p-3 z-50">
-                    <p className="text-sm font-medium text-slate-900 mb-3">
-                      Are you sure you want to delete {selectedItems.size} selected report(s)?
-                    </p>
-                    <div className="flex gap-2">
-                      <button
-                        onClick={handleBulkDelete}
-                        className="flex-1 py-1.5 text-sm font-medium text-white bg-red-600 rounded-md hover:bg-red-700 transition-colors"
-                      >
-                        Yes
-                      </button>
-                      <button
-                        onClick={() => setShowBulkDeleteMenu(false)}
-                        className="flex-1 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors"
-                      >
-                        No
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
+        {/* Search & Filter Bar */}
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-white p-4 rounded-2xl shadow-sm border border-slate-200/80">
+          <div className="relative w-full sm:w-80">
+            <Search className="absolute left-3.5 top-3 w-4 h-4 text-slate-400" />
+            <input
+              type="text"
+              placeholder="Search by project, report no, location..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-10 pr-4 py-2 bg-slate-50/50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 outline-none transition-all"
+            />
           </div>
-        )}
 
+          {!loading && allItemKeys.length > 0 && (
+            <div className="flex items-center justify-between w-full sm:w-auto gap-4">
+              <button
+                onClick={handleToggleSelectAll}
+                className="flex items-center gap-2 text-xs font-semibold text-slate-700 hover:text-slate-900 transition-colors"
+              >
+                {isAllSelected ? (
+                  <CheckSquare className="w-4 h-4 text-emerald-600" />
+                ) : (
+                  <Square className="w-4 h-4 text-slate-400" />
+                )}
+                {selectedItems.size > 0 ? `${selectedItems.size} selected` : 'Select All'}
+              </button>
+
+              {selectedItems.size > 0 && (
+                <div className="relative" ref={bulkDeleteMenuRef}>
+                  <button
+                    onClick={() => setShowBulkDeleteMenu((prev) => !prev)}
+                    className="px-3 py-1.5 text-xs font-semibold text-white bg-rose-600 rounded-xl hover:bg-rose-700 transition-colors flex items-center gap-1.5 shadow-sm"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Delete Selected ({selectedItems.size})
+                  </button>
+                  {showBulkDeleteMenu && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="absolute right-0 mt-2 w-64 bg-white border border-slate-200 rounded-2xl shadow-xl p-4 z-50"
+                    >
+                      <p className="text-xs font-semibold text-slate-900 mb-3">
+                        Delete {selectedItems.size} selected report(s)? Cannot be undone.
+                      </p>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={handleBulkDelete}
+                          className="flex-1 py-1.5 text-xs font-semibold text-white bg-rose-600 rounded-xl hover:bg-rose-700 transition-colors"
+                        >
+                          Confirm
+                        </button>
+                        <button
+                          onClick={() => setShowBulkDeleteMenu(false)}
+                          className="flex-1 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 transition-colors"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </motion.div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Report Cards Grid */}
         {loading ? (
-          <p>Loading...</p>
-        ) : reports.length === 0 && localDrafts.length === 0 ? (
-          <p>No saved reports found.</p>
+          <div className="py-16 text-center text-sm text-slate-500 font-medium">Loading reports...</div>
+        ) : filteredReports.length === 0 && filteredDrafts.length === 0 ? (
+          <div className="py-16 text-center bg-white rounded-2xl border border-slate-200/80 shadow-sm p-8">
+            <FileText className="w-12 h-12 text-slate-300 mx-auto mb-3" />
+            <h3 className="text-base font-bold text-slate-800">No reports found</h3>
+            <p className="text-sm text-slate-500 mt-1">
+              {searchQuery ? 'Try adjusting your search query.' : 'Create your first daily site report to get started.'}
+            </p>
+          </div>
         ) : (
-          <div className="grid gap-4">
-            {reports.map((report) => {
-              const itemKey = `supabase:${report.id}`;
-              const isSelected = selectedItems.has(itemKey);
-              return (
-                <div
-                  key={report.id}
-                  className={`p-4 bg-white border rounded-lg transition-colors ${
-                    isSelected ? 'border-blue-500 bg-blue-50/20' : 'border-slate-200'
-                  }`}
-                >
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <input
-                        type="checkbox"
-                        aria-label={`Select report ${report.report_no}`}
-                        checked={isSelected}
-                        onChange={() => handleToggleItem(itemKey)}
-                        className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500"
-                      />
+          <div className="grid gap-3">
+            <AnimatePresence>
+              {filteredReports.map((report) => {
+                const itemKey = `supabase:${report.id}`;
+                const isSelected = selectedItems.has(itemKey);
+                return (
+                  <motion.div
+                    key={report.id}
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.98 }}
+                    className={`p-4 bg-white border rounded-2xl transition-all shadow-sm hover:shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                      isSelected ? 'border-emerald-500 bg-emerald-50/20 ring-1 ring-emerald-500/20' : 'border-slate-200/80'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3.5">
+                      <button
+                        onClick={() => handleToggleItem(itemKey)}
+                        className="text-slate-400 hover:text-emerald-600 transition-colors"
+                      >
+                        {isSelected ? (
+                          <CheckSquare className="w-5 h-5 text-emerald-600" />
+                        ) : (
+                          <Square className="w-5 h-5" />
+                        )}
+                      </button>
                       <div>
-                        <h2 className="font-semibold">{report.project_name}</h2>
-                        <p className="text-sm text-slate-600">
-                          Report No: {report.report_no}
-                        </p>
-                        <p className="text-xs text-slate-500">
-                          {formatDate(report.report_date)}
+                        <div className="flex items-center gap-2">
+                          <h2 className="font-bold text-slate-900 text-base">{report.project_name}</h2>
+                          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-mono font-semibold">
+                            #{report.report_no}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          Location: {report.location || '—'} · Date: {formatDate(report.report_date)}
                         </p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-4">
-                      <div className="flex flex-col items-center gap-1">
-                        <button
-                          onClick={(e) => {
-                            e.preventDefault();
-                            handleEditReport(report);
-                          }}
-                          aria-label="Edit report"
-                          className="p-1.5 text-slate-600 bg-slate-100 rounded hover:bg-slate-200 transition-colors"
-                        >
-                          <svg
-                            className="w-4 h-4"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
-                            />
-                          </svg>
-                        </button>
-                        <span className="text-[10px] text-slate-500 font-medium">Edit</span>
-                      </div>
 
-                      <div className="flex flex-col items-center gap-1">
-                        <button
-                          onClick={(e) => {
-                            e.preventDefault();
-                            handleDeleteReport('supabase', report.id);
-                          }}
-                          aria-label="Delete report"
-                          className="p-1.5 text-slate-600 bg-slate-100 rounded hover:bg-red-50 hover:text-red-600 transition-colors"
-                        >
-                          <svg
-                            className="w-4 h-4"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                            />
-                          </svg>
-                        </button>
-                        <span className="text-[10px] text-slate-500 font-medium">Delete</span>
-                      </div>
+                    <div className="flex items-center gap-2 self-end sm:self-center">
+                      <button
+                        onClick={(e) => {
+                          e.preventDefault();
+                          handleEditReport(report);
+                        }}
+                        aria-label="Edit report"
+                        className="p-2 text-slate-600 bg-slate-50 hover:bg-emerald-50 hover:text-emerald-600 rounded-xl transition-all border border-slate-200/60 flex items-center gap-1 text-xs font-semibold"
+                      >
+                        <Edit3 className="w-4 h-4" /> Edit
+                      </button>
 
-                      <div className="flex flex-col items-center gap-1">
-                        <button
-                          onClick={(e) => {
-                            e.preventDefault();
-                            void loadSavedReportData(report, (d) =>
-                              exportReportToPDF(d)
-                            );
-                          }}
-                          aria-label="Export PDF"
-                          className="p-1.5 text-slate-600 bg-slate-100 rounded hover:bg-blue-50 hover:text-blue-600 transition-colors"
-                        >
-                          <svg
-                            className="w-4 h-4"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
-                            />
-                          </svg>
-                        </button>
-                        <span className="text-[10px] text-slate-500 font-medium">PDF</span>
-                      </div>
+                      <button
+                        onClick={(e) => {
+                          e.preventDefault();
+                          handleDeleteReport('supabase', report.id);
+                        }}
+                        aria-label="Delete report"
+                        className="p-2 text-slate-600 bg-slate-50 hover:bg-rose-50 hover:text-rose-600 rounded-xl transition-all border border-slate-200/60 flex items-center gap-1 text-xs font-semibold"
+                      >
+                        <Trash2 className="w-4 h-4" /> Delete
+                      </button>
 
-                      <div className="flex flex-col items-center gap-1">
-                        <button
-                          onClick={(e) => {
-                            e.preventDefault();
-                            setShareTarget(null);
-                            void loadSavedReportData(report, (d) => {
-                              setShareTarget(d);
-                            });
-                          }}
-                          aria-label="Share report"
-                          className="p-1.5 text-slate-600 bg-slate-100 rounded hover:bg-blue-50 hover:text-blue-600 transition-colors"
-                        >
-                          <svg
-                            className="w-4 h-4"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368-2.684 3 3 0 00-5.368 2.684z"
-                            />
-                          </svg>
-                        </button>
-                        <span className="text-[10px] text-slate-500 font-medium">Share</span>
-                      </div>
+                      <button
+                        onClick={(e) => {
+                          e.preventDefault();
+                          void loadSavedReportData(report, (d) => exportReportToPDF(d));
+                        }}
+                        aria-label="Export PDF"
+                        className="p-2 text-slate-600 bg-slate-50 hover:bg-blue-50 hover:text-blue-600 rounded-xl transition-all border border-slate-200/60 flex items-center gap-1 text-xs font-semibold"
+                      >
+                        <Download className="w-4 h-4" /> PDF
+                      </button>
+
+                      <button
+                        onClick={(e) => {
+                          e.preventDefault();
+                          setShareTarget(null);
+                          void loadSavedReportData(report, (d) => setShareTarget(d));
+                        }}
+                        aria-label="Share report"
+                        className="p-2 text-slate-600 bg-slate-50 hover:bg-emerald-50 hover:text-emerald-600 rounded-xl transition-all border border-slate-200/60 flex items-center gap-1 text-xs font-semibold"
+                      >
+                        <Share2 className="w-4 h-4" /> Share
+                      </button>
                     </div>
-                  </div>
-                </div>
-              );
-            })}
+                  </motion.div>
+                );
+              })}
 
-            {localDrafts.map((draft) => {
-              const itemKey = `local:${draft.local_id}`;
-              const isSelected = selectedItems.has(itemKey);
-              return (
-                <div
-                  key={draft.local_id}
-                  className={`p-4 bg-white border rounded-lg transition-colors ${
-                    isSelected ? 'border-blue-500 bg-blue-50/20' : 'border-slate-200'
-                  }`}
-                >
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <input
-                        type="checkbox"
-                        aria-label={`Select local draft ${draft.data.report_no || 'draft'}`}
-                        checked={isSelected}
-                        onChange={() => handleToggleItem(itemKey)}
-                        className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500"
-                      />
+              {filteredDrafts.map((draft) => {
+                const itemKey = `local:${draft.local_id}`;
+                const isSelected = selectedItems.has(itemKey);
+                return (
+                  <motion.div
+                    key={draft.local_id}
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.98 }}
+                    className={`p-4 bg-white border rounded-2xl transition-all shadow-sm hover:shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                      isSelected ? 'border-emerald-500 bg-emerald-50/20 ring-1 ring-emerald-500/20' : 'border-slate-200/80'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3.5">
+                      <button
+                        onClick={() => handleToggleItem(itemKey)}
+                        className="text-slate-400 hover:text-emerald-600 transition-colors"
+                      >
+                        {isSelected ? (
+                          <CheckSquare className="w-5 h-5 text-emerald-600" />
+                        ) : (
+                          <Square className="w-5 h-5" />
+                        )}
+                      </button>
                       <div>
-                        <h2 className="font-semibold">
-                          {draft.data.project_name || 'Untitled Report'}
-                        </h2>
-                        <p className="text-sm text-slate-600">
-                          Report No: {draft.data.report_no || '—'}
-                        </p>
-                        <p className="text-xs text-slate-400">
-                          Local draft (synced to Supabase when online)
+                        <div className="flex items-center gap-2">
+                          <h2 className="font-bold text-slate-900 text-base">
+                            {draft.data.project_name || 'Untitled Report'}
+                          </h2>
+                          <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 text-xs font-mono font-semibold border border-amber-200">
+                            Local draft
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          Report No: {draft.data.report_no || '—'} · Local draft storage
                         </p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-4">
-                      <div className="flex flex-col items-center gap-1">
-                        <button
-                          onClick={(e) => {
-                            e.preventDefault();
-                            handleEditReport(draft);
-                          }}
-                          aria-label="Edit draft"
-                          className="p-1.5 text-slate-600 bg-slate-100 rounded hover:bg-slate-200 transition-colors"
-                        >
-                          <svg
-                            className="w-4 h-4"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
-                            />
-                          </svg>
-                        </button>
-                        <span className="text-[10px] text-slate-500 font-medium">Edit</span>
-                      </div>
 
-                      <div className="flex flex-col items-center gap-1">
-                        <button
-                          onClick={(e) => {
-                            e.preventDefault();
-                            handleDeleteReport('local', draft.local_id);
-                          }}
-                          aria-label="Delete draft"
-                          className="p-1.5 text-slate-600 bg-slate-100 rounded hover:bg-red-50 hover:text-red-600 transition-colors"
-                        >
-                          <svg
-                            className="w-4 h-4"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                            />
-                          </svg>
-                        </button>
-                        <span className="text-[10px] text-slate-500 font-medium">Delete</span>
-                      </div>
+                    <div className="flex items-center gap-2 self-end sm:self-center">
+                      <button
+                        onClick={(e) => {
+                          e.preventDefault();
+                          handleEditReport(draft);
+                        }}
+                        aria-label="Edit report"
+                        className="p-2 text-slate-600 bg-slate-50 hover:bg-emerald-50 hover:text-emerald-600 rounded-xl transition-all border border-slate-200/60 flex items-center gap-1 text-xs font-semibold"
+                      >
+                        <Edit3 className="w-4 h-4" /> Edit
+                      </button>
 
-                      <div className="flex flex-col items-center gap-1">
-                        <button
-                          onClick={(e) => {
-                            e.preventDefault();
-                            exportReportToPDF(draft.data);
-                          }}
-                          aria-label="Export PDF"
-                          className="p-1.5 text-slate-600 bg-slate-100 rounded hover:bg-blue-50 hover:text-blue-600 transition-colors"
-                        >
-                          <svg
-                            className="w-4 h-4"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
-                            />
-                          </svg>
-                        </button>
-                        <span className="text-[10px] text-slate-500 font-medium">PDF</span>
-                      </div>
+                      <button
+                        onClick={(e) => {
+                          e.preventDefault();
+                          handleDeleteReport('local', draft.local_id);
+                        }}
+                        aria-label="Delete report"
+                        className="p-2 text-slate-600 bg-slate-50 hover:bg-rose-50 hover:text-rose-600 rounded-xl transition-all border border-slate-200/60 flex items-center gap-1 text-xs font-semibold"
+                      >
+                        <Trash2 className="w-4 h-4" /> Delete
+                      </button>
 
-                      <div className="flex flex-col items-center gap-1">
-                        <button
-                          onClick={(e) => {
-                            e.preventDefault();
-                            setShareTarget(draft.data);
-                          }}
-                          aria-label="Share draft"
-                          className="p-1.5 text-slate-600 bg-slate-100 rounded hover:bg-blue-50 hover:text-blue-600 transition-colors"
-                        >
-                          <svg
-                            className="w-4 h-4"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368-2.684 3 3 0 00-5.368 2.684z"
-                            />
-                          </svg>
-                        </button>
-                        <span className="text-[10px] text-slate-500 font-medium">Share</span>
-                      </div>
+                      <button
+                        onClick={(e) => {
+                          e.preventDefault();
+                          exportReportToPDF(draft.data);
+                        }}
+                        aria-label="Export PDF"
+                        className="p-2 text-slate-600 bg-slate-50 hover:bg-blue-50 hover:text-blue-600 rounded-xl transition-all border border-slate-200/60 flex items-center gap-1 text-xs font-semibold"
+                      >
+                        <Download className="w-4 h-4" /> PDF
+                      </button>
+
+                      <button
+                        onClick={(e) => {
+                          e.preventDefault();
+                          setShareTarget(draft.data);
+                        }}
+                        aria-label="Share report"
+                        className="p-2 text-slate-600 bg-slate-50 hover:bg-emerald-50 hover:text-emerald-600 rounded-xl transition-all border border-slate-200/60 flex items-center gap-1 text-xs font-semibold"
+                      >
+                        <Share2 className="w-4 h-4" /> Share
+                      </button>
                     </div>
-                  </div>
-                </div>
-              );
-            })}
+                  </motion.div>
+                );
+              })}
+            </AnimatePresence>
           </div>
         )}
       </div>

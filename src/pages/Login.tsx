@@ -1,34 +1,25 @@
 // -------------------------------------------------------------------
 // Imports
 // -------------------------------------------------------------------
-// useState manages local UI state (form fields, mode, messages).
-// useAuth is the Zustand store that wraps Supabase auth (sign in / sign up / sign out / reset password).
-// useLocation detects if the user is on /signup to initialize the mode.
-// useNavigate allows redirecting after successful sign-in.
 import { useState, useEffect } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
+import { supabase } from '@/lib/supabase';
+import { formatAuthError } from '@/lib/utils';
+import { motion, AnimatePresence } from 'framer-motion';
+import { CheckCircle2, ShieldCheck, Eye, EyeOff } from 'lucide-react';
 
 // -------------------------------------------------------------------
-// Component
+// Component: Login
 // -------------------------------------------------------------------
-// Login is a single component that doubles as both the Sign In and
-// Create Account page. The `mode` state switches between them.
 export function Login() {
-  // -------------------------------------------------------------------
-  // Types / State
-  // -------------------------------------------------------------------
-  // email / password   : the form input values
-  // mode               : 'signin' | 'signup' — toggles the form behavior
-  // message / error    : transient feedback shown to the user after actions
-  // submitting         : true while sign-in/sign-up request is in progress
-  // showForgotPasswordLink : true only after a failed sign-in attempt
   const location = useLocation();
   const navigate = useNavigate();
   const { user, signIn, signUp } = useAuth();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [mode, setMode] = useState<'signin' | 'signup'>(
     location.pathname === '/signup' || location.search.includes('mode=signup')
       ? 'signup'
@@ -37,136 +28,414 @@ export function Login() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [successRedirecting, setSuccessRedirecting] = useState(false);
   const [showForgotPasswordLink, setShowForgotPasswordLink] = useState(false);
+  const [confirmedBanner, setConfirmedBanner] = useState(false);
+  const [signupSentNotice, setSignupSentNotice] = useState(false);
+  const [authErrorBanner, setAuthErrorBanner] = useState(false);
+  const [passwordUpdatedBanner, setPasswordUpdatedBanner] = useState(false);
 
-  // -------------------------------------------------------------------
-  // Effects
-  // -------------------------------------------------------------------
-  // If the user is already signed in, redirect them to the report editor.
-  useEffect(() => {
-    if (user) {
-      navigate('/report', { replace: true });
+  const getPasswordStrength = (pwd: string) => {
+    if (!pwd) return { level: 'none', width: '0%', color: '', label: '' };
+    const hasLength8 = pwd.length >= 8;
+    const hasLower = /[a-z]/.test(pwd);
+    const hasUpper = /[A-Z]/.test(pwd);
+    const hasNumber = /[0-9]/.test(pwd);
+    const hasSpecial = /[^A-Za-z0-9]/.test(pwd);
+
+    const classesCount = [hasLower, hasUpper, hasNumber, hasSpecial].filter(Boolean).length;
+
+    if (hasLength8 && hasLower && hasUpper && hasNumber && hasSpecial) {
+      return { level: 'strong', width: '100%', color: 'bg-emerald-600', label: 'Strong' };
+    } else if (pwd.length >= 6 && (classesCount >= 2 || (hasLength8 && classesCount >= 1))) {
+      return { level: 'medium', width: '66%', color: 'bg-amber-500', label: 'Medium' };
+    } else {
+      return { level: 'weak', width: '33%', color: 'bg-rose-500', label: 'Weak' };
     }
-  }, [user, navigate]);
+  };
 
-  // -------------------------------------------------------------------
-  // Event Handlers
-  // -------------------------------------------------------------------
-  // handleSubmit runs on form submit. It clears prior feedback, calls
-  // signIn or signUp depending on mode, then shows a success or error message.
+  const strength = getPasswordStrength(password);
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get('type') === 'recovery' || location.hash.includes('type=recovery') || location.hash.includes('recovery')) {
+      navigate('/reset-password', { replace: true });
+      return;
+    }
+    if (params.get('confirmed') === '1' || sessionStorage.getItem('cedars_email_confirmed') === '1') {
+      setConfirmedBanner(true);
+      sessionStorage.removeItem('cedars_email_confirmed');
+      window.history.replaceState({}, '', '/login');
+    }
+    if (params.get('auth_error') || location.hash.includes('error=')) {
+      setAuthErrorBanner(true);
+      window.history.replaceState({}, '', '/login');
+    }
+    if (params.get('password_updated') === '1' || sessionStorage.getItem('cedars_password_updated') === '1') {
+      setPasswordUpdatedBanner(true);
+      sessionStorage.removeItem('cedars_password_updated');
+      window.history.replaceState({}, '', '/login');
+    }
+  }, [location.search, location.hash, navigate]);
+
+  useEffect(() => {
+    if (user && mode === 'signin' && !successRedirecting && !confirmedBanner && !authErrorBanner && !passwordUpdatedBanner) {
+      setSuccessRedirecting(true);
+      const timer = setTimeout(() => {
+        navigate('/report', { replace: true });
+      }, 600);
+      return () => clearTimeout(timer);
+    }
+  }, [user, mode, successRedirecting, navigate, confirmedBanner, authErrorBanner, passwordUpdatedBanner]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setMessage('');
     setError('');
+
+    // Custom inline validation (no browser native tooltips)
+    if (!email.trim()) {
+      setError('Pls type in your email');
+      setSubmitting(false);
+      return;
+    }
+    if (!password) {
+      setError('Pls type in your password');
+      setSubmitting(false);
+      return;
+    }
+    if (mode === 'signup' && password.length < 6) {
+      setError('Password must be at least 6 characters');
+      setSubmitting(false);
+      return;
+    }
+
     setSubmitting(true);
 
     try {
       if (mode === 'signin') {
         const { error: err } = await signIn(email, password);
         if (err) {
-          setError(err.message);
+          setError(formatAuthError(err));
           setShowForgotPasswordLink(true);
+          setSubmitting(false);
+        } else {
+          setMessage('Signed in successfully. Loading workspace...');
+          setSuccessRedirecting(true);
+          setTimeout(() => {
+            navigate('/report', { replace: true });
+          }, 600);
         }
-        else setMessage('Signed in successfully.');
       } else {
-        const { error: err } = await signUp(email, password);
-        if (err) setError(err.message);
-        else {
-          setMessage('Account created. Please sign in.');
-          navigate('/login', { replace: true });
+        const result: { data: { user: any; session: any } | null; error: any } = await signUp(email, password);
+        const err = result.error;
+        const data = result.data;
+        const identities = data?.user?.identities;
+        const isDuplicate =
+          Boolean(err) ||
+          (identities && Array.isArray(identities) && identities.length === 0) ||
+          (data?.user && !data.session && identities && identities.length === 0) ||
+          ((err?.message || '').toLowerCase().includes('already registered') ||
+           (err?.message || '').toLowerCase().includes('already exists') ||
+           (err?.message || '').toLowerCase().includes('user already registered'));
+
+        if (isDuplicate) {
+          const { error: signInErr } = await supabase.auth.signInWithPassword({ email, password });
+          if (!signInErr) {
+            await supabase.auth.signOut();
+            setError('account already exists');
+          } else {
+            setError('email under a registered account');
+          }
+          setSubmitting(false);
+          return;
+        }
+
+        if (err) {
+          setError(formatAuthError(err));
+          setSubmitting(false);
+        } else {
+          setSignupSentNotice(true);
+          setMessage('Account created successfully! Please check your email inbox for the confirmation link before signing in.');
+          setMode('signin');
+          setSubmitting(false);
         }
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'An unexpected error occurred.');
-    } finally {
+      const errMsg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+      if (errMsg.includes('already registered') || errMsg.includes('already exists') || errMsg.includes('user already registered')) {
+        const { error: signInErr } = await supabase.auth.signInWithPassword({ email, password });
+        if (!signInErr) {
+          await supabase.auth.signOut();
+          setError('account already exists');
+        } else {
+          setError('email under a registered account');
+        }
+      } else {
+        setError(formatAuthError(err));
+      }
       setSubmitting(false);
     }
   };
 
-  // -------------------------------------------------------------------
-  // UI Rendering
-  // -------------------------------------------------------------------
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
-      <div className="w-full max-w-md bg-white rounded-xl shadow-sm border border-slate-200 p-8">
-        <h1 className="text-2xl font-semibold text-slate-900 mb-6">
-          {mode === 'signin' ? 'Sign In' : 'Create Account'}
-        </h1>
+    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-2 bg-slate-50">
+      {/* Left Hero / Branding & Product Capabilities Panel (Visible on all responsive dimensions) */}
+      <div className="flex flex-col justify-between p-6 sm:p-12 bg-gradient-to-br from-emerald-950 via-slate-900 to-slate-950 text-white relative overflow-hidden">
+        <div className="absolute inset-0 opacity-10 bg-[radial-gradient(#10b981_1px,transparent_1px)] [background-size:16px_16px]" />
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Email
-            </label>
-            <input
-              type="email"
-              required
-              className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-slate-500 focus:border-transparent outline-none"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
+        <div className="relative z-10 max-w-lg">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-semibold uppercase tracking-wider mb-4 sm:mb-6">
+            CEDARS ENGINEERING CLOUD
           </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Password
-            </label>
-            <input
-              type="password"
-              required
-              minLength={6}
-              autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-              className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-slate-500 focus:border-transparent outline-none"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full px-4 py-2 bg-slate-900 text-white rounded-md font-medium disabled:opacity-60"
-          >
-            {submitting ? 'Loading...' : mode === 'signin' ? 'Sign In' : 'Create Account'}
-          </button>
-        </form>
-
-        {message && (
-          <div className="mt-4 p-3 rounded-md bg-green-50 text-green-800 text-sm">
-            {message}
-          </div>
-        )}
-        {error && (
-          <div className="mt-4 p-3 rounded-md bg-red-50 text-red-800 text-sm">
-            {error}
-          </div>
-        )}
-
-        <p className="mt-6 text-sm text-slate-600 text-center">
-          {mode === 'signin'
-            ? "Don't have an account? "
-            : 'Already have an account? '}
-          <button
-            type="button"
-            onClick={() => {
-              setMode(mode === 'signin' ? 'signup' : 'signin');
-              setShowForgotPasswordLink(false);
-            }}
-            className="text-blue-600 font-medium underline underline-offset-4 hover:text-blue-800"
-          >
-            {mode === 'signin' ? 'Sign up' : 'Sign in'}
-          </button>
-        </p>
-
-        {mode === 'signin' && showForgotPasswordLink && (
-          <p className="mt-4 text-sm text-slate-600 text-center">
-            <Link
-              to="/forgot-password"
-              className="text-blue-600 font-medium underline underline-offset-4 hover:text-blue-800"
-            >
-              Forgot password?
-            </Link>
+          <p className="text-2xl sm:text-3xl font-bold tracking-tight text-white mb-3 sm:mb-4">
+            Smart Construction Management & Ledger
           </p>
-        )}
+          <p className="text-slate-300 text-sm sm:text-base leading-relaxed">
+            Professional daily site reporting, zero-safe calculations, and private financial tracking built for modern engineering teams.
+          </p>
+        </div>
+
+        {/* Factual Product Capabilities */}
+        <div className="relative z-10 my-6 sm:my-8 p-5 bg-white/5 border border-white/10 rounded-2xl backdrop-blur-md space-y-3">
+          <div className="text-xs text-emerald-400 font-mono uppercase tracking-wider mb-2 flex items-center gap-1.5">
+            <CheckCircle2 className="w-4 h-4" /> Core Platform Capabilities
+          </div>
+          <div className="space-y-2.5 text-xs text-slate-300">
+            <div className="flex items-start gap-2 bg-black/20 p-2.5 rounded-xl border border-white/5">
+              <span className="text-emerald-400 font-bold">•</span>
+              <div>
+                <span className="font-semibold text-white">Offline-First IndexedDB Drafts</span> — Work seamlessly without connection; local edits sync silently to Supabase upon reconnection.
+              </div>
+            </div>
+            <div className="flex items-start gap-2 bg-black/20 p-2.5 rounded-xl border border-white/5">
+              <span className="text-emerald-400 font-bold">•</span>
+              <div>
+                <span className="font-semibold text-white">Structured PDF & CSV Reports</span> — Professional layout with zero-safe totals, weather tracking, and contractor/engineer sign-off.
+              </div>
+            </div>
+            <div className="flex items-start gap-2 bg-black/20 p-2.5 rounded-xl border border-white/5">
+              <span className="text-emerald-400 font-bold">•</span>
+              <div>
+                <span className="font-semibold text-white">Private Financial Ledger</span> — Isolated income and expense tracking secured by Supabase RLS policies.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="relative z-10 text-xs text-slate-400 flex items-center justify-between flex-wrap gap-2">
+          <span>© 2026 Cedars Integrated Engineering.</span>
+          <span className="flex items-center gap-1 text-emerald-400"><ShieldCheck className="w-4 h-4" /> Zero-Trust Offline PWA</span>
+        </div>
+      </div>
+
+      {/* Right Form Panel */}
+      <div className="flex items-center justify-center p-6 sm:p-12">
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.3 }}
+          className="w-full max-w-md bg-white rounded-2xl shadow-xl shadow-slate-200/50 border border-slate-200/80 p-8 relative overflow-hidden"
+        >
+          {successRedirecting && mode === 'signin' && !authErrorBanner && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              className="absolute inset-0 bg-white/95 backdrop-blur-sm z-50 flex flex-col items-center justify-center p-6 text-center"
+            >
+              <CheckCircle2 className="w-12 h-12 text-emerald-600 mb-3 animate-bounce" />
+              <h3 className="text-lg font-bold text-slate-900">Workspace Authenticated</h3>
+              <p className="text-xs text-slate-500 mt-1">Entering Cedars daily report system...</p>
+            </motion.div>
+          )}
+
+          <div className="mb-6">
+            <span className="text-xs font-semibold text-emerald-600 uppercase tracking-wider">
+              Cedars Portal
+            </span>
+            <h1 className="text-2xl font-bold text-slate-900 mt-1">
+              {mode === 'signin' ? 'Sign In' : 'Create Account'}
+            </h1>
+            <p className="text-sm text-slate-500 mt-1">
+              {mode === 'signin'
+                ? 'Sign in to access your daily site reports and ledger'
+                : 'Enter your credentials to set up your secure workspace'}
+            </p>
+          </div>
+
+          {passwordUpdatedBanner && (
+            <motion.div
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.3 }}
+              className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-center gap-2"
+            >
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+              <span>Password updated successfully! You can now sign in.</span>
+            </motion.div>
+          )}
+
+          {confirmedBanner && (
+            <motion.div
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.3 }}
+              className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-center gap-2"
+            >
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+              <span>Email confirmation successful! You can now sign in with your credentials.</span>
+            </motion.div>
+          )}
+
+          {authErrorBanner && (
+            <motion.div
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.3 }}
+              className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium flex items-center gap-2"
+            >
+              <span>This confirmation link is invalid or has expired. Please request a new one or sign in.</span>
+            </motion.div>
+          )}
+
+          {signupSentNotice && (
+            <motion.div
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.3 }}
+              className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-center gap-2"
+            >
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+              <span>Account created successfully! Please check your email inbox for the confirmation link before signing in.</span>
+            </motion.div>
+          )}
+
+          <AnimatePresence mode="wait">
+            <motion.form
+              key={mode}
+              noValidate
+              initial={{ opacity: 0, x: mode === 'signin' ? -10 : 10 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: mode === 'signin' ? 10 : -10 }}
+              transition={{ duration: 0.2 }}
+              onSubmit={handleSubmit}
+              className="space-y-4"
+            >
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+                  Work Email
+                </label>
+                <input
+                  type="email"
+                  placeholder="engineer@cedars.app"
+                  className="w-full px-3.5 py-2.5 bg-slate-50/50 border border-slate-300 rounded-xl text-slate-900 placeholder:text-slate-400 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 outline-none transition-all text-sm"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+                  Password
+                </label>
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    placeholder="••••••••"
+                    autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                    className="w-full pl-3.5 pr-10 py-2.5 bg-slate-50/50 border border-slate-300 rounded-xl text-slate-900 placeholder:text-slate-400 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 outline-none transition-all text-sm"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors p-1"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                {mode === 'signup' && password.length > 0 && (
+                  <div className="mt-2 space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-slate-500 font-medium">Password strength:</span>
+                      <span className={`font-semibold ${
+                        strength.level === 'weak' ? 'text-rose-600' :
+                        strength.level === 'medium' ? 'text-amber-600' : 'text-emerald-600'
+                      } flex items-center gap-1`}>
+                        {strength.label}
+                        {strength.level === 'strong' && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 inline" />}
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full bg-slate-200 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full ${strength.color} transition-all duration-300`}
+                        style={{ width: strength.width }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full mt-2 px-4 py-3 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white rounded-xl font-semibold shadow-sm shadow-emerald-600/25 disabled:opacity-60 transition-all text-sm"
+              >
+                {submitting ? 'Please wait...' : mode === 'signin' ? 'Sign In' : 'Create Account'}
+              </button>
+            </motion.form>
+          </AnimatePresence>
+
+          {message && !signupSentNotice && (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              className="mt-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium"
+            >
+              {message}
+            </motion.div>
+          )}
+          {error && (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              className="mt-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"
+            >
+              {error}
+            </motion.div>
+          )}
+
+          <div className="mt-6 pt-6 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between text-xs gap-2">
+            <span className="text-slate-600">
+              {mode === 'signin' ? "Don't have an account?" : 'Already have an account?'}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setMode(mode === 'signin' ? 'signup' : 'signin');
+                setShowForgotPasswordLink(false);
+                setSignupSentNotice(false);
+              }}
+              className="text-emerald-600 font-semibold hover:text-emerald-700 transition-colors"
+            >
+              {mode === 'signin' ? 'Sign up' : 'Sign in'}
+            </button>
+          </div>
+
+          {mode === 'signin' && showForgotPasswordLink && (
+            <div className="mt-3 text-center">
+              <Link
+                to="/forgot-password"
+                className="text-xs text-slate-500 hover:text-slate-800 underline transition-colors"
+              >
+                Forgot your password?
+              </Link>
+            </div>
+          )}
+        </motion.div>
       </div>
     </div>
   );
 }
+
+export default Login;

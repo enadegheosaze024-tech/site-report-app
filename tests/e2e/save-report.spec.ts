@@ -205,8 +205,7 @@ test.describe('Save Report', () => {
   });
 
   test('New Report button from report list opens fresh blank form', async ({ page }) => {
-    await page.goto('/report?test-auth=1');
-    await page.waitForLoadState('networkidle');
+    await signInToReport({ page });
 
     await page.fill('input[name="report_no"]', '999');
     const savePromise = page.waitForResponse('**/rest/v1/daily_reports*');

@@ -23,7 +23,7 @@ interface AuthState {
   session: Session | null;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
-  signUp: (email: string, password: string) => Promise<{ error: Error | null }>;
+  signUp: (email: string, password: string) => Promise<{ data: { user: User | null; session: Session | null } | null; error: Error | null }>;
   signOut: () => Promise<{ error: Error | null }>;
   refreshSession: () => Promise<void>;
   init: () => Subscription;
@@ -59,8 +59,13 @@ export const useAuth = create<AuthState>((set) => ({
       email,
       password,
     });
-    set({ user: data.user ?? null, session: data.session ?? null, loading: false });
-    return { error: error ?? null };
+    if (data.session) {
+      set({ user: data.user ?? null, session: data.session ?? null, loading: false });
+    }
+    return {
+      data: data ? { user: data.user, session: data.session } : null,
+      error: error ?? null,
+    };
   },
 
   signOut: async () => {
@@ -114,7 +119,10 @@ export const useAuth = create<AuthState>((set) => ({
     useAuth.getState().refreshSession();
 
     // Listen for auth state changes (sign in, sign out, token refresh)
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        window.location.href = '/reset-password';
+      }
       set({ session, user: session?.user ?? null, loading: false });
     });
 

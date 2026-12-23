@@ -1,17 +1,16 @@
 // -------------------------------------------------------------------
 // Imports
 // -------------------------------------------------------------------
-// useState manages local UI state (email, message, error).
-// Link allows navigating back to the sign-in page.
-// useAuth handles the password reset logic (Supabase resetPasswordForEmail).
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
+import { formatAuthError } from '@/lib/utils';
+import { motion } from 'framer-motion';
+import { KeyRound, ArrowLeft } from 'lucide-react';
 
 // -------------------------------------------------------------------
-// Component
+// Component: ForgotPassword
 // -------------------------------------------------------------------
-// ForgotPassword allows users to request a password reset email.
 export function ForgotPassword() {
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
@@ -19,9 +18,6 @@ export function ForgotPassword() {
   const [submitting, setSubmitting] = useState(false);
   const { resetPassword } = useAuth();
 
-  // -------------------------------------------------------------------
-  // Event Handlers
-  // -------------------------------------------------------------------
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setMessage('');
@@ -32,34 +28,42 @@ export function ForgotPassword() {
       const { error: err } = await resetPassword(email, {
         redirectTo: `${window.location.origin}/reset-password`,
       });
-      if (err) setError(err.message);
-      else setMessage('If an account exists for that email address, we\'ve sent a password reset link. Please check your inbox and spam folder.');
+      if (err) setError(formatAuthError(err));
+      else setMessage('If an account exists for that email address, we\'ve sent a password reset link. Please check your inbox.');
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'An unexpected error occurred.');
+      setError(formatAuthError(err));
     } finally {
       setSubmitting(false);
     }
   };
 
-  // -------------------------------------------------------------------
-  // UI Rendering
-  // -------------------------------------------------------------------
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
-      <div className="w-full max-w-md bg-white rounded-xl shadow-sm border border-slate-200 p-8">
-        <h1 className="text-2xl font-semibold text-slate-900 mb-6">
-          Reset Password
-        </h1>
+    <div className="min-h-screen bg-slate-50/70 flex items-center justify-center p-4">
+      <motion.div
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="w-full max-w-md bg-white rounded-2xl shadow-xl shadow-slate-200/50 border border-slate-200/80 p-8"
+      >
+        <div className="flex items-center gap-3 mb-6">
+          <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600">
+            <KeyRound className="w-5 h-5" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold text-slate-900">Reset Password</h1>
+            <p className="text-xs text-slate-500">Enter your email to receive recovery instructions.</p>
+          </div>
+        </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Email
+            <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+              Work Email
             </label>
             <input
               type="email"
               required
-              className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-slate-500 focus:border-transparent outline-none"
+              placeholder="engineer@cedars.app"
+              className="w-full px-3.5 py-2.5 bg-slate-50/50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 outline-none transition-all"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
@@ -67,42 +71,48 @@ export function ForgotPassword() {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full px-4 py-2 bg-slate-900 text-white rounded-md font-medium disabled:opacity-60"
+            className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white rounded-xl font-semibold text-sm shadow-sm transition-all disabled:opacity-60"
           >
-            {submitting ? 'Sending...' : 'Send Reset Link'}
+            {submitting ? 'Sending Link...' : 'Send Reset Link'}
           </button>
         </form>
 
         {message && (
-          <div className="mt-4 p-3 rounded-md bg-green-50 text-green-800 text-sm">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="mt-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium"
+          >
             {message}
-          </div>
+          </motion.div>
         )}
         {error && (
-          <div className="mt-4 p-3 rounded-md bg-red-50 text-red-800 text-sm">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="mt-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"
+          >
             {error}
-          </div>
+          </motion.div>
         )}
 
-        <p className="mt-4 text-sm text-slate-600 text-center">
-          New here and don't have an account yet?{' '}
-          <Link
-            to="/login?mode=signup"
-            className="text-blue-600 font-medium underline underline-offset-4 hover:text-blue-800"
-          >
-            Create an account
-          </Link>
-        </p>
-
-        <p className="mt-6 text-sm text-slate-600 text-center">
+        <div className="mt-6 pt-6 border-t border-slate-100 flex items-center justify-between text-xs">
           <Link
             to="/login"
-            className="text-blue-600 font-medium underline underline-offset-4 hover:text-blue-800"
+            className="text-slate-600 hover:text-slate-900 flex items-center gap-1.5 font-semibold transition-colors"
           >
-            Back to Sign In
+            <ArrowLeft className="w-4 h-4" /> Back to Sign In
           </Link>
-        </p>
-      </div>
+          <Link
+            to="/login?mode=signup"
+            className="text-emerald-600 hover:text-emerald-700 font-semibold transition-colors"
+          >
+            Create account
+          </Link>
+        </div>
+      </motion.div>
     </div>
   );
 }
+
+export default ForgotPassword;
