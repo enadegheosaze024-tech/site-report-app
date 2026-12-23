@@ -103,14 +103,10 @@ export function Login() {
   }, [location.search, location.hash, location.pathname, navigate]);
 
   useEffect(() => {
-    if (user && mode === 'signin' && !successRedirecting && !confirmedBanner && !authErrorBanner && !passwordUpdatedBanner) {
-      setSuccessRedirecting(true);
-      const timer = setTimeout(() => {
-        navigate('/report', { replace: true });
-      }, 600);
-      return () => clearTimeout(timer);
+    if (user && !confirmedBanner && !authErrorBanner && !passwordUpdatedBanner) {
+      navigate('/report', { replace: true });
     }
-  }, [user, mode, successRedirecting, navigate, confirmedBanner, authErrorBanner, passwordUpdatedBanner]);
+  }, [user, confirmedBanner, authErrorBanner, passwordUpdatedBanner, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -494,6 +490,7 @@ export function Login() {
                 type="button"
                 onClick={() => {
                   setMode('signin');
+                  setSuccessRedirecting(false);
                   setMobileStep('auth');
                 }}
                 className="w-full py-3.5 px-4 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white rounded-xl font-semibold shadow-lg shadow-emerald-600/30 transition-all text-sm flex items-center justify-center gap-2"
@@ -504,6 +501,7 @@ export function Login() {
                 type="button"
                 onClick={() => {
                   setMode('signup');
+                  setSuccessRedirecting(false);
                   setMobileStep('auth');
                 }}
                 className="w-full py-3 px-4 bg-white/10 hover:bg-white/15 active:bg-white/20 text-white border border-white/20 rounded-xl font-semibold transition-all text-sm flex items-center justify-center gap-2"

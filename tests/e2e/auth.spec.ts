@@ -36,6 +36,17 @@ test.describe('Auth & Settings', () => {
     await expect(page.locator('h1').filter({ visible: true })).toContainText('Create Account');
   });
 
+  test('mobile step 1 to step 2 sign in renders form inputs without workspace authenticated overlay', async ({ page }) => {
+    await page.goto('/login');
+    const welcomeBtn = page.getByRole('button', { name: /Sign In to Workspace/i });
+    if (await welcomeBtn.isVisible({ timeout: 1500 }).catch(() => false)) {
+      await welcomeBtn.click();
+      await expect(page.locator('input[type="email"]').filter({ visible: true })).toBeVisible();
+      await expect(page.locator('input[type="password"]').filter({ visible: true })).toBeVisible();
+      await expect(page.locator('text=Workspace Authenticated')).not.toBeVisible();
+    }
+  });
+
   test('custom validation enforces empty email and password', async ({ page }) => {
     await navigateToAuthStep(page, 'signin');
     await page.getByRole('button', { name: /Sign In/i }).filter({ visible: true }).first().click();
