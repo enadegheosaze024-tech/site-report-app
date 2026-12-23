@@ -169,7 +169,7 @@ export function Login() {
     <div className="min-h-screen grid grid-cols-1 lg:grid-cols-2 bg-slate-50">
       {/* Left Hero / Branding & Product Capabilities Panel (Visible on all responsive dimensions) */}
       <div className="flex flex-col justify-between p-6 sm:p-12 bg-linear-to-br from-emerald-950 via-slate-900 to-slate-950 text-white relative overflow-hidden">
-        <div className="absolute inset-0 opacity-10 bg-[radial-gradient(#10b981_1px,transparent_1px)] [background-size:16px_16px]" />
+        <div className="absolute inset-0 opacity-10 bg-[radial-gradient(#10b981_1px,transparent_1px)] bg-[size:16px_16px]" />
 
         <div className="relative z-10 max-w-lg">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-semibold uppercase tracking-wider mb-4 sm:mb-6">

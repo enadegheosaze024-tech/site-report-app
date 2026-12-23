@@ -333,7 +333,7 @@ export function ReportList() {
   };
 
   const deleteDialog = pendingDelete ? (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center">
+    <div className="fixed inset-0 z-100 flex items-center justify-center">
       <div
         className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
         onClick={() => setPendingDelete(null)}
@@ -341,7 +341,7 @@ export function ReportList() {
       <motion.div
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
-        className="relative z-[101] bg-white rounded-2xl p-6 shadow-xl border border-slate-200 w-full max-w-sm"
+        className="relative z-101 bg-white rounded-2xl p-6 shadow-xl border border-slate-200 w-full max-w-sm"
       >
         <h2 className="text-lg font-bold text-slate-900 mb-2">Delete Report</h2>
         <p className="text-sm text-slate-600 mb-6">
@@ -366,7 +366,7 @@ export function ReportList() {
   ) : null;
 
   const shareDialog = shareTarget ? (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center">
+    <div className="fixed inset-0 z-100 flex items-center justify-center">
       <div
         className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
         onClick={() => setShareTarget(null)}
@@ -374,7 +374,7 @@ export function ReportList() {
       <motion.div
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
-        className="relative z-[101] bg-white rounded-2xl p-6 shadow-xl border border-slate-200 w-full max-w-sm"
+        className="relative z-101 bg-white rounded-2xl p-6 shadow-xl border border-slate-200 w-full max-w-sm"
       >
         <h2 className="text-lg font-bold text-slate-900 mb-2">Share Report</h2>
         <p className="text-sm text-slate-600 mb-6">Share report document as PDF package?</p>
