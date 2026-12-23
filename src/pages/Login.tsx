@@ -169,7 +169,7 @@ export function Login() {
     <div className="min-h-screen grid grid-cols-1 lg:grid-cols-2 bg-slate-50">
       {/* Left Hero / Branding & Product Capabilities Panel (Visible on all responsive dimensions) */}
       <div className="flex flex-col justify-between p-6 sm:p-12 bg-linear-to-br from-emerald-950 via-slate-900 to-slate-950 text-white relative overflow-hidden">
-        <div className="absolute inset-0 opacity-10 bg-[radial-gradient(#10b981_1px,transparent_1px)] bg-[size:16px_16px]" />
+        <div className="absolute inset-0 opacity-10 bg-[radial-gradient(#10b981_1px,transparent_1px)] bg-size-[16px_16px]" />
 
         <div className="relative z-10 max-w-lg">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-semibold uppercase tracking-wider mb-4 sm:mb-6">
@@ -257,7 +257,7 @@ export function Login() {
               transition={{ duration: 0.3 }}
               className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-center gap-2"
             >
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
               <span>Password updated successfully! You can now sign in.</span>
             </motion.div>
           )}
@@ -269,7 +269,7 @@ export function Login() {
               transition={{ duration: 0.3 }}
               className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-center gap-2"
             >
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
               <span>Email confirmation successful! You can now sign in with your credentials.</span>
             </motion.div>
           )}
@@ -292,7 +292,7 @@ export function Login() {
               transition={{ duration: 0.3 }}
               className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-center gap-2"
             >
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
               <span>Account created successfully! Please check your email inbox for the confirmation link before signing in.</span>
             </motion.div>
           )}
