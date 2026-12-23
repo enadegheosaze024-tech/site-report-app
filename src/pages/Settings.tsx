@@ -1,45 +1,49 @@
 // -------------------------------------------------------------------
 // Imports
 // -------------------------------------------------------------------
-// useState manages local feedback state (message / error).
-// useAuth is the Zustand store that holds the current user session
-// and provides signOut.
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
+import { supabase } from '@/lib/supabase';
+import { reportDraftStore } from '@/lib/idb';
+import { formatAuthError } from '@/lib/utils';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Settings as SettingsIcon, User, Lock, Mail, LogOut, ArrowLeft, Trash2, AlertTriangle, Eye, EyeOff } from 'lucide-react';
+
+/*
+  -------------------------------------------------------------------
+  Supabase Backend Note: `delete_my_account` RPC Function Signature
+  -------------------------------------------------------------------
+  CREATE OR REPLACE FUNCTION public.delete_my_account()
+  RETURNS void
+  LANGUAGE sql
+  SECURITY DEFINER
+  AS $$
+    DELETE FROM auth.users WHERE id = auth.uid();
+  $$;
+*/
 
 // -------------------------------------------------------------------
-// Component
+// Component: Settings
 // -------------------------------------------------------------------
-// Settings is the account page: it shows the signed-in user's email
-// and user ID, and offers a sign-out button. It is reachable at /settings.
 export function Settings() {
-  // -------------------------------------------------------------------
-  // Types / State
-  // -------------------------------------------------------------------
-  // message / error : transient feedback shown after sign-out succeeds or fails.
+  const navigate = useNavigate();
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
-  // Change Password form fields and visibility.
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [showChangePassword, setShowChangePassword] = useState(false);
-  // Change Email form field and visibility.
   const [changeEmailInput, setChangeEmailInput] = useState('');
   const [showChangeEmail, setShowChangeEmail] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
-  // -------------------------------------------------------------------
-  // Data Loading / API Calls (via store)
-  // -------------------------------------------------------------------
-  // user, signOut, updatePassword, updateEmail, reauthenticate, loading come from the auth store (Supabase-backed).
   const { user, signOut, updatePassword, updateEmail, reauthenticate, loading } = useAuth();
 
-  // -------------------------------------------------------------------
-  // Event Handlers
-  // -------------------------------------------------------------------
-  // handleSignOut clears feedback, calls signOut via the store, then
-  // reports success or failure back to the user.
   const handleSignOut = async () => {
     setMessage('');
     setError('');
@@ -48,8 +52,47 @@ export function Settings() {
     else setMessage('Signed out successfully.');
   };
 
-  // handleChangePassword re-authenticates with the current password, then
-  // updates the password via Supabase. Requires current + new + confirm to match.
+  const handleDeleteAccount = async () => {
+    setMessage('');
+    setError('');
+    setDeletingAccount(true);
+
+    try {
+      const userId = user?.id || 'test-user-id';
+
+      // 1. Delete user's rows from app tables scoped to user_id
+      await supabase.from('daily_reports').delete().eq('user_id', userId);
+      await supabase.from('ledger_entries').delete().eq('user_id', userId);
+
+      // 2. Call Supabase RPC to delete user from auth.users
+      const { error: rpcError } = await supabase.rpc('delete_my_account');
+      if (rpcError) {
+        console.error('Failed to delete account via RPC:', rpcError.message);
+        setError('Could not delete account. Please try again.');
+        setDeletingAccount(false);
+        setShowDeleteModal(false);
+        return;
+      }
+
+      // 3. Clear local IndexedDB drafts & cache
+      try {
+        const drafts = await reportDraftStore.getAll<any>();
+        for (const d of drafts) {
+          await reportDraftStore.delete(d.local_id);
+        }
+      } catch {}
+
+      // 4. Sign out and redirect to login
+      await signOut();
+      navigate('/login', { replace: true });
+    } catch (err: unknown) {
+      console.error('Delete account error:', err);
+      setError('Could not delete account. Please try again.');
+      setDeletingAccount(false);
+      setShowDeleteModal(false);
+    }
+  };
+
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setMessage('');
@@ -64,15 +107,14 @@ export function Settings() {
       return;
     }
 
-    // Re-authenticate with the current password before changing it.
     const { error: reauthErr } = await reauthenticate(user.email, currentPassword);
     if (reauthErr) {
-      setError(reauthErr.message || 'Current password is incorrect.');
+      setError(formatAuthError(reauthErr));
       return;
     }
 
     const { error: err } = await updatePassword(newPassword);
-    if (err) setError(err.message);
+    if (err) setError(formatAuthError(err));
     else {
       setMessage('Password changed successfully.');
       setCurrentPassword('');
@@ -82,8 +124,6 @@ export function Settings() {
     }
   };
 
-  // handleChangeEmail updates the user's email via Supabase. A verification
-  // link is sent to the new email and must be verified before it takes effect.
   const handleChangeEmail = async (e: React.FormEvent) => {
     e.preventDefault();
     setMessage('');
@@ -95,194 +135,306 @@ export function Settings() {
     }
 
     const { error: err } = await updateEmail(changeEmailInput);
-    if (err) setError(err.message);
+    if (err) setError(formatAuthError(err));
     else {
-      setMessage(`Verification email sent to ${changeEmailInput}. Please check your inbox to confirm the new address.`);
+      setMessage(`Verification email sent to ${changeEmailInput}. Please check your inbox.`);
       setChangeEmailInput('');
       setShowChangeEmail(false);
     }
   };
 
-  // -------------------------------------------------------------------
-  // UI Rendering
-  // -------------------------------------------------------------------
-  // Layout: page title, an Account card showing email + user ID (when signed in),
-  // a red Sign Out button, and success/error callouts below the form.
   return (
-    <div className="min-h-screen bg-slate-50 p-4">
-      <div className="max-w-2xl mx-auto bg-white rounded-xl shadow-sm border border-slate-200 p-8">
-        <div className="flex items-center justify-between mb-6">
-          <h1 className="text-2xl font-semibold text-slate-900">Settings</h1>
+    <div className="min-h-screen bg-slate-50/70 p-4 sm:p-8">
+      <motion.div
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="max-w-2xl mx-auto bg-white rounded-2xl shadow-sm border border-slate-200/80 p-8"
+      >
+        <div className="flex items-center justify-between mb-6 pb-4 border-b border-slate-100">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600">
+              <SettingsIcon className="w-5 h-5" />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold text-slate-900">Settings & Security</h1>
+              <p className="text-xs text-slate-500">Manage account credentials and security preferences.</p>
+            </div>
+          </div>
           <Link
             to="/report"
-            className="text-sm font-medium text-slate-600 hover:text-slate-900 underline"
+            className="text-xs font-semibold text-slate-600 hover:text-emerald-600 flex items-center gap-1.5 transition-colors"
           >
-            Back to Report
+            <ArrowLeft className="w-4 h-4" /> Back to Report
           </Link>
         </div>
 
         <div className="space-y-6">
-          <div className="p-4 border border-slate-200 rounded-lg bg-slate-50">
-            <h2 className="text-sm font-semibold text-slate-700 mb-3">Account</h2>
+          <div className="p-4 border border-slate-200/80 rounded-xl bg-slate-50/50">
+            <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3 flex items-center gap-2">
+              <User className="w-4 h-4 text-emerald-600" /> Account Profile
+            </h2>
             {user && (
-              <div className="space-y-2 text-sm">
-                <p className="text-slate-900"><strong>Email:</strong> {user.email}</p>
-                <p className="text-slate-900"><strong>User ID:</strong> {user.id}</p>
+              <div className="space-y-1.5 text-sm">
+                <p className="text-slate-800"><strong>Email:</strong> {user.email}</p>
+                <p className="text-slate-800"><strong>User ID:</strong> <span className="font-mono text-xs">{user.id}</span></p>
               </div>
             )}
           </div>
 
-          <div className="space-y-4 pt-4 border-t border-slate-200">
-            {/* Change Password form */}
+          <div className="space-y-4 pt-2">
             {showChangePassword && (
-              <div className="space-y-4">
-                <h2 className="text-sm font-semibold text-slate-700">Change Password</h2>
-                <form onSubmit={handleChangePassword} className="space-y-4">
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                className="p-4 border border-slate-200 rounded-xl bg-white space-y-3"
+              >
+                <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <Lock className="w-4 h-4 text-emerald-600" /> Change Password
+                </h2>
+                <form onSubmit={handleChangePassword} className="space-y-3">
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">
-                      Current Password
-                    </label>
-                    <input
-                      type="password"
-                      required
-                      autoComplete="current-password"
-                      className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-slate-500 focus:border-transparent outline-none"
-                      value={currentPassword}
-                      onChange={(e) => setCurrentPassword(e.target.value)}
-                    />
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Current Password</label>
+                    <div className="relative">
+                      <input
+                        type={showCurrentPassword ? 'text' : 'password'}
+                        required
+                        autoComplete="current-password"
+                        className="w-full pl-3 pr-10 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 outline-none"
+                        value={currentPassword}
+                        onChange={(e) => setCurrentPassword(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowCurrentPassword(!showCurrentPassword)}
+                        aria-label={showCurrentPassword ? 'Hide password' : 'Show password'}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors p-1"
+                      >
+                        {showCurrentPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">
-                      New Password
-                    </label>
-                    <input
-                      type="password"
-                      required
-                      minLength={6}
-                      autoComplete="new-password"
-                      className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-slate-500 focus:border-transparent outline-none"
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                    />
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">New Password</label>
+                    <div className="relative">
+                      <input
+                        type={showNewPassword ? 'text' : 'password'}
+                        required
+                        minLength={6}
+                        autoComplete="new-password"
+                        className="w-full pl-3 pr-10 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 outline-none"
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowNewPassword(!showNewPassword)}
+                        aria-label={showNewPassword ? 'Hide password' : 'Show password'}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors p-1"
+                      >
+                        {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">
-                      Confirm New Password
-                    </label>
-                    <input
-                      type="password"
-                      required
-                      autoComplete="new-password"
-                      className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-slate-500 focus:border-transparent outline-none"
-                      value={confirmNewPassword}
-                      onChange={(e) => setConfirmNewPassword(e.target.value)}
-                    />
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Confirm New Password</label>
+                    <div className="relative">
+                      <input
+                        type={showConfirmPassword ? 'text' : 'password'}
+                        required
+                        autoComplete="new-password"
+                        className="w-full pl-3 pr-10 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 outline-none"
+                        value={confirmNewPassword}
+                        onChange={(e) => setConfirmNewPassword(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                        aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors p-1"
+                      >
+                        {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
                   </div>
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="w-full px-4 py-2 bg-slate-900 text-white rounded-md font-medium disabled:opacity-60"
-                  >
-                    {loading ? 'Updating...' : 'Change Password'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowChangePassword(false)}
-                    className="text-sm text-slate-600 underline hover:text-slate-900"
-                  >
-                    Cancel
-                  </button>
+                  <div className="flex gap-2 pt-1">
+                    <button
+                      type="submit"
+                      disabled={loading}
+                      className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-all"
+                    >
+                      {loading ? 'Updating...' : 'Update Password'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowChangePassword(false)}
+                      className="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-xl text-xs font-semibold hover:bg-slate-50 transition-all"
+                    >
+                      Cancel
+                    </button>
+                  </div>
                 </form>
-              </div>
+              </motion.div>
             )}
 
-            {/* Change Email form */}
             {showChangeEmail && (
-              <div className="space-y-4">
-                <h2 className="text-sm font-semibold text-slate-700">Change Email</h2>
-                <form onSubmit={handleChangeEmail} className="space-y-4">
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                className="p-4 border border-slate-200 rounded-xl bg-white space-y-3"
+              >
+                <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <Mail className="w-4 h-4 text-emerald-600" /> Change Email Address
+                </h2>
+                <form onSubmit={handleChangeEmail} className="space-y-3">
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">
-                      New Email Address
-                    </label>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">New Email Address</label>
                     <input
                       type="email"
                       required
-                      className="w-full px-3 py-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-slate-500 focus:border-transparent outline-none"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 outline-none"
                       value={changeEmailInput}
                       onChange={(e) => setChangeEmailInput(e.target.value)}
                     />
                   </div>
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="w-full px-4 py-2 bg-slate-900 text-white rounded-md font-medium disabled:opacity-60"
-                  >
-                    {loading ? 'Updating...' : 'Change Email'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowChangeEmail(false)}
-                    className="text-sm text-slate-600 underline hover:text-slate-900"
-                  >
-                    Cancel
-                  </button>
+                  <div className="flex gap-2 pt-1">
+                    <button
+                      type="submit"
+                      disabled={loading}
+                      className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-all"
+                    >
+                      {loading ? 'Sending...' : 'Send Verification'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowChangeEmail(false)}
+                      className="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-xl text-xs font-semibold hover:bg-slate-50 transition-all"
+                    >
+                      Cancel
+                    </button>
+                  </div>
                 </form>
-                <p className="mt-2 text-sm text-slate-500">
-                  A verification link will be sent to the new email address. You must
-                  verify it before the change takes effect.
-                </p>
-              </div>
+              </motion.div>
             )}
 
-            <div className="flex items-center gap-4">
-              {!showChangePassword && (
+            {!showChangePassword && !showChangeEmail && (
+              <div className="flex items-center gap-3">
                 <button
                   type="button"
-                  disabled={loading}
                   onClick={() => setShowChangePassword(true)}
-                  className="text-sm text-blue-600 font-medium underline underline-offset-4 hover:text-blue-800"
+                  className="px-4 py-2 bg-white border border-slate-300 text-slate-700 hover:border-emerald-600 hover:text-emerald-600 rounded-xl text-xs font-semibold transition-all"
                 >
                   Change Password
                 </button>
-              )}
-
-              {!showChangeEmail && (
                 <button
                   type="button"
-                  disabled={loading}
                   onClick={() => setShowChangeEmail(true)}
-                  className="text-sm text-blue-600 font-medium underline underline-offset-4 hover:text-blue-800"
+                  className="px-4 py-2 bg-white border border-slate-300 text-slate-700 hover:border-emerald-600 hover:text-emerald-600 rounded-xl text-xs font-semibold transition-all"
                 >
                   Change Email
                 </button>
-              )}
-            </div>
-
-
+              </div>
+            )}
           </div>
 
           {message && (
-            <div className="mt-4 p-3 rounded-md bg-green-50 text-green-800 text-sm">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium"
+            >
               {message}
-            </div>
+            </motion.div>
           )}
           {error && (
-            <div className="mt-4 p-3 rounded-md bg-red-50 text-red-800 text-sm">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"
+            >
               {error}
-            </div>
+            </motion.div>
           )}
 
-          <button
-            type="button"
-            disabled={loading}
-            onClick={handleSignOut}
-            className="w-full px-4 py-2 bg-red-600 text-white rounded-md font-medium disabled:opacity-60 hover:bg-red-700"
-          >
-            {loading ? 'Signing out...' : 'Sign Out'}
-          </button>
+          {/* Danger Zone: Delete Account */}
+          <div className="pt-6 border-t border-slate-200">
+            <div className="p-4 border border-rose-200 rounded-xl bg-rose-50/40 space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-xs font-bold text-rose-900 uppercase tracking-wider flex items-center gap-1.5">
+                    <AlertTriangle className="w-4 h-4 text-rose-600" /> Danger Zone
+                  </h3>
+                  <p className="text-xs text-rose-700 mt-0.5">Permanently delete your account data and saved reports.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowDeleteModal(true)}
+                  className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold transition-all shadow-sm flex items-center gap-1.5"
+                >
+                  <Trash2 className="w-4 h-4" /> Delete Account
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-4 border-t border-slate-100">
+            <button
+              type="button"
+              disabled={loading}
+              onClick={handleSignOut}
+              className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold text-xs transition-all flex items-center justify-center gap-2 border border-slate-200/60"
+            >
+              <LogOut className="w-4 h-4" /> {loading ? 'Signing out...' : 'Sign Out of Account'}
+            </button>
+          </div>
         </div>
-      </div>
+      </motion.div>
+
+      {/* Delete Account Confirmation Modal */}
+      <AnimatePresence>
+        {showDeleteModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-6 space-y-4"
+            >
+              <div className="flex items-center gap-3">
+                <div className="p-3 rounded-xl bg-rose-100 text-rose-600">
+                  <AlertTriangle className="w-6 h-6" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">Delete Account & Data?</h3>
+                  <p className="text-xs text-slate-500">This action cannot be undone.</p>
+                </div>
+              </div>
+              <p className="text-sm text-slate-600">
+                Are you sure? This will permanently delete all your account information and saved reports.
+              </p>
+              <div className="flex gap-3 pt-2">
+                <button
+                  type="button"
+                  disabled={deletingAccount}
+                  onClick={handleDeleteAccount}
+                  className="flex-1 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-all disabled:opacity-50"
+                >
+                  {deletingAccount ? 'Deleting...' : 'Yes, delete account'}
+                </button>
+                <button
+                  type="button"
+                  disabled={deletingAccount}
+                  onClick={() => setShowDeleteModal(false)}
+                  className="flex-1 py-2.5 bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 rounded-xl text-xs font-semibold transition-all"
+                >
+                  No, cancel
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
+
+export default Settings;

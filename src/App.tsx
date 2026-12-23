@@ -8,6 +8,7 @@
 import { useEffect } from 'react';
 import { createBrowserRouter, RouterProvider, Navigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
+import { supabase } from '@/lib/supabase';
 import { Login } from '@/pages/Login';
 import { ForgotPassword } from '@/pages/ForgotPassword';
 import { ReportEditor } from '@/pages/ReportEditor';
@@ -133,11 +134,49 @@ function App() {
   );
 
   useEffect(() => {
+    const handleAuthRedirect = async () => {
+      const hash = window.location.hash;
+      const search = window.location.search;
+      const params = new URLSearchParams(search);
+      const hashParams = new URLSearchParams(hash.replace(/^#/, ''));
+
+      const error = params.get('error') || hashParams.get('error');
+      const errorCode = params.get('error_code') || hashParams.get('error_code');
+
+      if (error || errorCode || hash.includes('error=')) {
+        await supabase.auth.signOut();
+        window.history.replaceState({}, '', '/login?auth_error=otp_expired');
+        return;
+      }
+
+      if (
+        hash.includes('type=recovery') ||
+        search.includes('type=recovery') ||
+        hash.includes('recovery') ||
+        params.get('type') === 'recovery'
+      ) {
+        window.location.href = '/reset-password';
+        return;
+      }
+
+      if (
+        hash.includes('type=signup') ||
+        search.includes('type=signup') ||
+        hash.includes('confirmation') ||
+        (hash.includes('access_token') && !testAuth)
+      ) {
+        await supabase.auth.signOut();
+        sessionStorage.setItem('cedars_email_confirmed', '1');
+        window.location.href = '/login?confirmed=1';
+      }
+    };
+    handleAuthRedirect();
+
     const subscription = useAuth.getState().init();
     return () => {
       subscription.unsubscribe();
     };
-  }, []);
+  }, [testAuth]);
 
   if (loading && !testAuth) {
     return (

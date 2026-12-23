@@ -50,3 +50,19 @@ export function formatDate(isoString: string | null | undefined): string {
 export function zeroSafeSum(values: (number | null | undefined)[]): number {
   return values.reduce<number>((acc, v) => acc + (v ?? 0), 0);
 }
+
+// Format auth errors (rate limit friendly message, etc.)
+export function formatAuthError(err: any): string {
+  if (!err) return '';
+  const msg = typeof err === 'string' ? err : err.message || String(err);
+  const lower = msg.toLowerCase();
+  if (
+    lower.includes('rate limit') ||
+    lower.includes('429') ||
+    lower.includes('over_email_rate_limit') ||
+    lower.includes('rate_limit')
+  ) {
+    return 'Too many email requests sent recently. Please wait a few minutes before trying again.';
+  }
+  return msg;
+}
