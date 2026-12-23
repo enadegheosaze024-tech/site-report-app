@@ -62,7 +62,7 @@ test.describe('Auth & Settings', () => {
     await expect(page.locator('text=Workspace Authenticated')).not.toBeVisible();
   });
 
-  test('signing up with an already registered email and matching password shows account already exists warning', async ({ page }) => {
+  test('signing up with an already registered email shows uniform secure duplicate warning', async ({ page }) => {
     await page.route('**/auth/v1/signup**', async (route) => {
       await route.fulfill({
         status: 200,
@@ -71,26 +71,6 @@ test.describe('Auth & Settings', () => {
           user: { id: 'existing-id', email: 'duplicate@example.com', identities: [] },
           session: null,
         }),
-      });
-    });
-    await page.route('**/auth/v1/token**', async (route) => {
-      await route.fulfill({
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          access_token: 'fake-token',
-          token_type: 'bearer',
-          expires_in: 3600,
-          refresh_token: 'fake-refresh',
-          user: { id: 'existing-id', email: 'duplicate@example.com' },
-        }),
-      });
-    });
-    await page.route('**/auth/v1/logout**', async (route) => {
-      await route.fulfill({
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({}),
       });
     });
 
@@ -99,35 +79,7 @@ test.describe('Auth & Settings', () => {
     await page.fill('input[type="password"]', 'Password123!');
     await page.getByRole('button', { name: /Create Account/i }).click();
 
-    await expect(page.locator('text=account already exists')).toBeVisible();
-    await expect(page.locator('text=Workspace Authenticated')).not.toBeVisible();
-  });
-
-  test('signing up with an already registered email and wrong password shows email under a registered account warning', async ({ page }) => {
-    await page.route('**/auth/v1/signup**', async (route) => {
-      await route.fulfill({
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          user: { id: 'existing-id', email: 'duplicate@example.com', identities: [] },
-          session: null,
-        }),
-      });
-    });
-    await page.route('**/auth/v1/token?grant_type=password**', async (route) => {
-      await route.fulfill({
-        status: 400,
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ error: 'invalid_grant', error_description: 'Invalid login credentials' }),
-      });
-    });
-
-    await page.goto('/signup');
-    await page.fill('input[type="email"]', 'duplicate@example.com');
-    await page.fill('input[type="password"]', 'WrongPass123!');
-    await page.getByRole('button', { name: /Create Account/i }).click();
-
-    await expect(page.locator('text=email under a registered account')).toBeVisible();
+    await expect(page.locator('text=Unable to complete registration')).toBeVisible();
     await expect(page.locator('text=Workspace Authenticated')).not.toBeVisible();
   });
 

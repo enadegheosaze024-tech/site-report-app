@@ -4,7 +4,6 @@
 import { useState, useEffect } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
-import { supabase } from '@/lib/supabase';
 import { formatAuthError } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CheckCircle2, ShieldCheck, Eye, EyeOff } from 'lucide-react';
@@ -140,13 +139,7 @@ export function Login() {
            (err?.message || '').toLowerCase().includes('user already registered'));
 
         if (isDuplicate) {
-          const { error: signInErr } = await supabase.auth.signInWithPassword({ email, password });
-          if (!signInErr) {
-            await supabase.auth.signOut();
-            setError('account already exists');
-          } else {
-            setError('email under a registered account');
-          }
+          setError('Unable to complete registration. If you already have an account, please sign in.');
           setSubmitting(false);
           return;
         }
@@ -164,13 +157,7 @@ export function Login() {
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
       if (errMsg.includes('already registered') || errMsg.includes('already exists') || errMsg.includes('user already registered')) {
-        const { error: signInErr } = await supabase.auth.signInWithPassword({ email, password });
-        if (!signInErr) {
-          await supabase.auth.signOut();
-          setError('account already exists');
-        } else {
-          setError('email under a registered account');
-        }
+        setError('Unable to complete registration. If you already have an account, please sign in.');
       } else {
         setError(formatAuthError(err));
       }
