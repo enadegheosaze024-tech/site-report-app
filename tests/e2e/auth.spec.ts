@@ -95,7 +95,25 @@ test.describe('Auth & Settings', () => {
     await expect(page.locator('text=Workspace Authenticated').filter({ visible: true })).not.toBeVisible();
   });
 
-  test('signing up with an already registered email shows uniform secure duplicate warning', async ({ page }) => {
+  test('signing up with an already registered email (Condition A - explicit error) shows Account already exists message', async ({ page }) => {
+    await page.route('**/auth/v1/signup**', async (route) => {
+      await route.fulfill({
+        status: 400,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ message: 'User already registered' }),
+      });
+    });
+
+    await navigateToAuthStep(page, 'signup');
+    await page.locator('input[type="email"]').filter({ visible: true }).fill('duplicate@example.com');
+    await page.locator('input[type="password"]').filter({ visible: true }).fill('Password123!');
+    await page.getByRole('button', { name: /Create Account/i }).filter({ visible: true }).first().click();
+
+    await expect(page.locator('text=Account already exists. Please sign in instead.').filter({ visible: true })).toBeVisible();
+    await expect(page.locator('text=Workspace Authenticated').filter({ visible: true })).not.toBeVisible();
+  });
+
+  test('signing up with an already registered email (Condition B - silent duplicate) shows This email is already under a registered account message', async ({ page }) => {
     await page.route('**/auth/v1/signup**', async (route) => {
       await route.fulfill({
         status: 200,
@@ -112,7 +130,7 @@ test.describe('Auth & Settings', () => {
     await page.locator('input[type="password"]').filter({ visible: true }).fill('Password123!');
     await page.getByRole('button', { name: /Create Account/i }).filter({ visible: true }).first().click();
 
-    await expect(page.locator('text=Unable to complete registration').filter({ visible: true })).toBeVisible();
+    await expect(page.locator('text=This email is already under a registered account. Please sign in or reset your password.').filter({ visible: true })).toBeVisible();
     await expect(page.locator('text=Workspace Authenticated').filter({ visible: true })).not.toBeVisible();
   });
 

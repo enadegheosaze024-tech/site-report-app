@@ -150,16 +150,29 @@ export function Login() {
         const err = result.error;
         const data = result.data;
         const identities = data?.user?.identities;
-        const isDuplicate =
-          Boolean(err) ||
-          (identities && Array.isArray(identities) && identities.length === 0) ||
-          (data?.user && !data.session && identities && identities.length === 0) ||
-          ((err?.message || '').toLowerCase().includes('already registered') ||
-           (err?.message || '').toLowerCase().includes('already exists') ||
-           (err?.message || '').toLowerCase().includes('user already registered'));
 
-        if (isDuplicate) {
-          setError('Unable to complete registration. If you already have an account, please sign in.');
+        const errMessage = (err?.message || '').toLowerCase();
+        const isExplicitDuplicate =
+          Boolean(err) &&
+          (errMessage.includes('already registered') ||
+           errMessage.includes('already exists') ||
+           errMessage.includes('user_already_exists') ||
+           errMessage.includes('user already registered'));
+
+        const isSilentDuplicate =
+          !err &&
+          data?.user &&
+          Array.isArray(identities) &&
+          identities.length === 0;
+
+        if (isExplicitDuplicate) {
+          setError('Account already exists. Please sign in instead.');
+          setSubmitting(false);
+          return;
+        }
+
+        if (isSilentDuplicate) {
+          setError('This email is already under a registered account. Please sign in or reset your password.');
           setSubmitting(false);
           return;
         }
@@ -176,8 +189,8 @@ export function Login() {
       }
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
-      if (errMsg.includes('already registered') || errMsg.includes('already exists') || errMsg.includes('user already registered')) {
-        setError('Unable to complete registration. If you already have an account, please sign in.');
+      if (errMsg.includes('already registered') || errMsg.includes('already exists') || errMsg.includes('user_already_exists') || errMsg.includes('user already registered')) {
+        setError('Account already exists. Please sign in instead.');
       } else {
         setError(formatAuthError(err));
       }
