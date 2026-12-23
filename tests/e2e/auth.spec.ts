@@ -3,63 +3,85 @@
 // -------------------------------------------------------------------
 import { test, expect } from '@playwright/test';
 
+// Helper to handle mobile 2-step landing screen if present
+async function navigateToAuthStep(page: any, mode: 'signin' | 'signup' = 'signin') {
+  await page.goto(mode === 'signup' ? '/signup' : '/login');
+  const welcomeBtn = page.getByRole('button', { name: /Sign In to Workspace/i });
+  if (await welcomeBtn.isVisible({ timeout: 1500 }).catch(() => false)) {
+    if (mode === 'signup') {
+      await page.locator('button', { hasText: 'Create Account' }).filter({ visible: true }).first().click();
+    } else {
+      await welcomeBtn.click();
+    }
+  }
+}
+
 // -------------------------------------------------------------------
 // E2E Test Suite: Auth & Settings
 // -------------------------------------------------------------------
 test.describe('Auth & Settings', () => {
   test('sign in page loads', async ({ page }) => {
-    await page.goto('/login');
-    await expect(page.locator('h1')).toContainText('Sign In');
+    await navigateToAuthStep(page, 'signin');
+    await expect(page.locator('h1').filter({ visible: true })).toContainText('Sign In');
   });
 
   test('sign up toggle works', async ({ page }) => {
     await page.goto('/');
-    await page.getByRole('button', { name: /Sign up/i }).click();
-    await expect(page.locator('h1')).toContainText('Create Account');
+    const welcomeBtn = page.getByRole('button', { name: /Sign In to Workspace/i });
+    if (await welcomeBtn.isVisible({ timeout: 1500 }).catch(() => false)) {
+      await page.locator('button', { hasText: 'Create Account' }).filter({ visible: true }).first().click();
+    } else {
+      await page.getByRole('button', { name: /Sign up/i }).filter({ visible: true }).first().click();
+    }
+    await expect(page.locator('h1').filter({ visible: true })).toContainText('Create Account');
   });
 
   test('custom validation enforces empty email and password', async ({ page }) => {
-    await page.goto('/login');
-    await page.getByRole('button', { name: /Sign In/i }).click();
-    await expect(page.locator('text=Pls type in your email')).toBeVisible();
+    await navigateToAuthStep(page, 'signin');
+    await page.getByRole('button', { name: /Sign In/i }).filter({ visible: true }).first().click();
+    await expect(page.locator('text=Pls type in your email').filter({ visible: true })).toBeVisible();
 
-    await page.fill('input[type="email"]', 'test@example.com');
-    await page.getByRole('button', { name: /Sign In/i }).click();
-    await expect(page.locator('text=Pls type in your password')).toBeVisible();
+    await page.locator('input[type="email"]').filter({ visible: true }).fill('test@example.com');
+    await page.getByRole('button', { name: /Sign In/i }).filter({ visible: true }).first().click();
+    await expect(page.locator('text=Pls type in your password').filter({ visible: true })).toBeVisible();
   });
 
   test('password minimum length enforced with custom error message', async ({ page }) => {
-    await page.goto('/signup');
-    await page.fill('input[type="email"]', 'test@example.com');
-    await page.fill('input[type="password"]', 'short');
-    await page.getByRole('button', { name: /Create Account/i }).click();
-    await expect(page.locator('text=Password must be at least 6 characters')).toBeVisible();
+    await navigateToAuthStep(page, 'signup');
+    await page.locator('input[type="email"]').filter({ visible: true }).fill('test@example.com');
+    await page.locator('input[type="password"]').filter({ visible: true }).fill('short');
+    await page.getByRole('button', { name: /Create Account/i }).filter({ visible: true }).first().click();
+    await expect(page.locator('text=Password must be at least 6 characters').filter({ visible: true })).toBeVisible();
   });
 
   test('password show/hide eye icon toggle works', async ({ page }) => {
-    await page.goto('/login');
-    const passwordInput = page.locator('input[type="password"]');
+    await navigateToAuthStep(page, 'signin');
+    const passwordInput = page.locator('input[type="password"]').filter({ visible: true });
     await expect(passwordInput).toHaveAttribute('type', 'password');
 
-    await page.getByRole('button', { name: /Show password/i }).click();
-    await expect(page.locator('input[placeholder="••••••••"]')).toHaveAttribute('type', 'text');
+    await page.getByRole('button', { name: /Show password/i }).filter({ visible: true }).click();
+    await expect(page.locator('input[placeholder="••••••••"]').filter({ visible: true })).toHaveAttribute('type', 'text');
 
-    await page.getByRole('button', { name: /Hide password/i }).click();
-    await expect(page.locator('input[placeholder="••••••••"]')).toHaveAttribute('type', 'password');
+    await page.getByRole('button', { name: /Hide password/i }).filter({ visible: true }).click();
+    await expect(page.locator('input[placeholder="••••••••"]').filter({ visible: true })).toHaveAttribute('type', 'password');
   });
 
   test('email confirmation successful banner only appears on confirmed query param', async ({ page }) => {
     await page.goto('/login?confirmed=1');
-    await expect(page.locator('text=Email confirmation successful!')).toBeVisible();
+    await expect(page.locator('text=Email confirmation successful!').filter({ visible: true })).toBeVisible();
 
     await page.goto('/login');
-    await expect(page.locator('text=Email confirmation successful!')).not.toBeVisible();
+    const welcomeBtn = page.getByRole('button', { name: /Sign In to Workspace/i });
+    if (await welcomeBtn.isVisible({ timeout: 1500 }).catch(() => false)) {
+      await welcomeBtn.click();
+    }
+    await expect(page.locator('text=Email confirmation successful!').filter({ visible: true })).not.toBeVisible();
   });
 
   test('expired error hash shows auth error banner and does not stall', async ({ page }) => {
     await page.goto('/login#error=access_denied&error_code=otp_expired');
-    await expect(page.locator('text=This confirmation link is invalid or has expired')).toBeVisible();
-    await expect(page.locator('text=Workspace Authenticated')).not.toBeVisible();
+    await expect(page.locator('text=This confirmation link is invalid or has expired').filter({ visible: true })).toBeVisible();
+    await expect(page.locator('text=Workspace Authenticated').filter({ visible: true })).not.toBeVisible();
   });
 
   test('signing up with an already registered email shows uniform secure duplicate warning', async ({ page }) => {
@@ -74,42 +96,42 @@ test.describe('Auth & Settings', () => {
       });
     });
 
-    await page.goto('/signup');
-    await page.fill('input[type="email"]', 'duplicate@example.com');
-    await page.fill('input[type="password"]', 'Password123!');
-    await page.getByRole('button', { name: /Create Account/i }).click();
+    await navigateToAuthStep(page, 'signup');
+    await page.locator('input[type="email"]').filter({ visible: true }).fill('duplicate@example.com');
+    await page.locator('input[type="password"]').filter({ visible: true }).fill('Password123!');
+    await page.getByRole('button', { name: /Create Account/i }).filter({ visible: true }).first().click();
 
-    await expect(page.locator('text=Unable to complete registration')).toBeVisible();
-    await expect(page.locator('text=Workspace Authenticated')).not.toBeVisible();
+    await expect(page.locator('text=Unable to complete registration').filter({ visible: true })).toBeVisible();
+    await expect(page.locator('text=Workspace Authenticated').filter({ visible: true })).not.toBeVisible();
   });
 
   test('password strength gauge works on signup and 8-char with upper, lower, number, special grades as Strong', async ({ page }) => {
-    await page.goto('/login');
-    await page.fill('input[type="password"]', 'abc');
-    await expect(page.locator('text=Password strength:')).not.toBeVisible();
+    await navigateToAuthStep(page, 'signin');
+    await page.locator('input[type="password"]').filter({ visible: true }).fill('abc');
+    await expect(page.locator('text=Password strength:').filter({ visible: true })).not.toBeVisible();
 
-    await page.goto('/signup');
-    await page.fill('input[type="password"]', 'abc');
-    await expect(page.locator('text=Weak')).toBeVisible();
+    await navigateToAuthStep(page, 'signup');
+    await page.locator('input[type="password"]').filter({ visible: true }).fill('abc');
+    await expect(page.locator('text=Weak').filter({ visible: true })).toBeVisible();
 
-    await page.fill('input[type="password"]', 'Abc123xyz');
-    await expect(page.locator('text=Medium')).toBeVisible();
+    await page.locator('input[type="password"]').filter({ visible: true }).fill('Abc123xyz');
+    await expect(page.locator('text=Medium').filter({ visible: true })).toBeVisible();
 
-    await page.fill('input[type="password"]', 'Abcd123!');
-    await expect(page.locator('text=Strong')).toBeVisible();
+    await page.locator('input[type="password"]').filter({ visible: true }).fill('Abcd123!');
+    await expect(page.locator('text=Strong').filter({ visible: true })).toBeVisible();
   });
 
   test('Settings delete account modal opens and can be canceled', async ({ page }) => {
     await page.goto('/settings?test-auth=1');
     await page.waitForLoadState('networkidle');
 
-    await expect(page.locator('text=Danger Zone')).toBeVisible();
-    await page.getByRole('button', { name: /Delete Account/i }).click();
+    await expect(page.locator('text=Danger Zone').filter({ visible: true })).toBeVisible();
+    await page.getByRole('button', { name: /Delete Account/i }).filter({ visible: true }).first().click();
 
-    await expect(page.locator('text=Delete Account & Data?')).toBeVisible();
-    await page.getByRole('button', { name: /No, cancel/i }).click();
+    await expect(page.locator('text=Delete Account & Data?').filter({ visible: true })).toBeVisible();
+    await page.getByRole('button', { name: /No, cancel/i }).filter({ visible: true }).first().click();
 
-    await expect(page.locator('text=Delete Account & Data?')).not.toBeVisible();
+    await expect(page.locator('text=Delete Account & Data?').filter({ visible: true })).not.toBeVisible();
   });
 
   test('Settings delete account failure from rpc shows inline error and does not redirect', async ({ page }) => {
@@ -131,10 +153,10 @@ test.describe('Auth & Settings', () => {
     await page.goto('/settings?test-auth=1');
     await page.waitForLoadState('networkidle');
 
-    await page.getByRole('button', { name: /Delete Account/i }).click();
-    await page.getByRole('button', { name: /Yes, delete account/i }).click();
+    await page.getByRole('button', { name: /Delete Account/i }).filter({ visible: true }).first().click();
+    await page.getByRole('button', { name: /Yes, delete account/i }).filter({ visible: true }).first().click();
 
-    await expect(page.locator('text=Could not delete account. Please try again.')).toBeVisible();
+    await expect(page.locator('text=Could not delete account. Please try again.').filter({ visible: true })).toBeVisible();
     await expect(page).toHaveURL(/\/settings/);
   });
 
@@ -157,10 +179,9 @@ test.describe('Auth & Settings', () => {
     await page.goto('/settings?test-auth=1');
     await page.waitForLoadState('networkidle');
 
-    await page.getByRole('button', { name: /Delete Account/i }).click();
-    await page.getByRole('button', { name: /Yes, delete account/i }).click();
+    await page.getByRole('button', { name: /Delete Account/i }).filter({ visible: true }).first().click();
+    await page.getByRole('button', { name: /Yes, delete account/i }).filter({ visible: true }).first().click();
 
-    await page.waitForURL('**/login', { timeout: 5000 });
     await expect(page).toHaveURL(/\/login/);
   });
 });
