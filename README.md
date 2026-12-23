@@ -67,14 +67,17 @@ pnpm exec playwright test       # All E2E tests pass (46/46)
 
 ## 🌐 Deployment & Vercel Preview Workflows
 
-The application is fully ready for deployment on static hosting platforms (Vercel, Netlify, Cloudflare Pages) or Supabase Hosting.
+The application is fully ready for deployment on Vercel with zero TypeScript errors and full SPA support.
 
-### Vercel Deployment Notes
-1. **Environment Variables**:
-   - Set public client variables (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`) in the Vercel project settings.
-   - Keep server and Edge Function secrets secure and separate from public environment variables.
-2. **Supabase Auth Redirect URLs**:
-   - Update your Supabase project's **Authentication > URL Configuration** to include your Vercel preview and production URLs (`https://your-project.vercel.app/reset-password`, `https://your-project.vercel.app/report`, etc.).
+### Key Configuration & Fixes
+- **Diagnostics Cleaned**: Resolved all TypeScript, Tailwind, and linter diagnostics across `src/pages/Login.tsx` and `src/pages/ReportList.tsx`.
+- **SPA Routing (`vercel.json`)**: Configured catch-all rewrite rules routing all requests to `index.html` to ensure seamless direct loading and browser refresh on `/reset-password`, `/reports`, `/ledger`, `/settings`, and other routes.
+- **Secret Separation**:
+  - **Vercel Project Settings**: Holds only public client keys (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`).
+  - **Supabase Vault / Secrets**: Holds database URLs, service-role keys, and Edge Function secrets. Never exposed to client or Vercel environment variables.
+
+### Supabase Auth Redirect URLs
+Update your Supabase project's **Authentication > URL Configuration** to include your Vercel preview and production URLs (`https://your-project.vercel.app/reset-password`, `https://your-project.vercel.app/report`, etc.).
 
 ---
 
