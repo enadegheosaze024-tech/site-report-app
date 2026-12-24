@@ -16,7 +16,12 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       workbox: {
+        navigateFallbackDenylist: [/^\/reset-password/, /^\/auth/],
         runtimeCaching: [
+          {
+            urlPattern: /\/reset-password|\/auth\//,
+            handler: 'NetworkOnly',
+          },
           {
             urlPattern: /^https:\/\/.*\.supabase\.co\/rest\/v1\/.*/,
             handler: 'NetworkFirst',
