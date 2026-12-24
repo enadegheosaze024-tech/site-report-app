@@ -141,7 +141,7 @@ CREATE POLICY "own_rows" ON ledger_entries
 
 ---
 
-## 2. PWA + Free .apk Wrapping Notes
+## 2. Multi-Platform Packaging, PWA & Native Release Strategy
 
 ### 2.1 PWA Requirements (Milestone 1)
 - `manifest.webmanifest` in `public/` with:
@@ -154,22 +154,33 @@ CREATE POLICY "own_rows" ON ledger_entries
   - On reconnect: background sync → update `sync_status` to `'synced'` | `'pending'` | `'conflict'`
 - **Sync status UI**: Global banner (top) + per-record badge (synced ✓ / pending ⟳ / conflict ⚠)
 
-### 2.2 Capacitor / Bubblewrap .apk Wrapping (Post-MVP, Zero Cost)
-```
-# Capacitor (recommended — actively maintained)
-pnpm add -D @capacitor/core @capacitor/cli @capacitor/android
-pnpm exec cap init "Site Report" "com.sitereport.app" --web-dir=dist
-pnpm exec cap add android
-pnpm exec cap sync
-# Open Android Studio (free) → Build → Build Bundle(s)/APK(s) → Build APK(s)
+### 2.2 Target Platform Matrix & Download Size Targets
+| Platform | Packaging Technology | Target Download Size | Runtime Engine / Delivery Note |
+|----------|----------------------|----------------------|--------------------------------|
+| **PWA (Baseline)** | Web App Manifest + Service Worker | ~1–2 MB cached | Zero-install fallback across all OSes via `https://site-report-app-smoky.vercel.app` |
+| **Android** | Capacitor `.apk` | ~3–8 MB target | Uses Android System WebView; sideloadable or Google Play Store |
+| **iOS** | Capacitor `.ipa` or PWA | ~5–12 MB target | Uses WKWebView (built on `macos-latest` CI). Requires Apple Developer certificate for TestFlight/App Store, or Safari PWA ("Add to Home Screen") fallback. |
+| **Windows** | Tauri `.exe` / `.msi` | ~3–10 MB target | Uses native Windows Edge WebView2 instead of bundling heavy Chromium runtime |
+| **macOS** | Tauri `.dmg` / `.app` | ~4–12 MB target | Uses native WKWebView. Split into separate Apple Silicon (`arm64`) and Intel (`x64`) builds to keep downloads lean. |
 
-# OR Bubblewrap (simpler, CLI-only)
-npx @bubblewrap/cli init --manifest=https://your-domain/manifest.webmanifest
-npx @bubblewrap/cli build
-```
-**No mobile rewrites needed** — the PWA *is* the app. Capacitor/Bubblewrap only wraps the built `dist/` folder.
+### 2.3 Capacitor & Tauri Packaging Strategy
+- **Mobile (Android & iOS)**: Capacitor (`@capacitor/core`, `@capacitor/android`, `@capacitor/ios`) wraps the static Vite build output (`dist/`) into native shells with zero core code changes.
+- **Desktop (Windows & macOS)**: Tauri leverages native system webviews (Edge WebView2 on Windows, WKWebView on macOS) resulting in ultra-small binary sizes (~3–12 MB) compared to Electron.
 
-### 2.3 Free Hosting Targets (All support HTTPS + custom domain)
+### 2.4 Bundle & Installer Size Optimization Practices
+- **Vite Production Optimization**: Aggressive tree-shaking, ES modules minification via esbuild/rollup, and code-splitting to keep core bundle footprints minimal inside `dist/`.
+- **Per-Architecture macOS Builds**: Generate distinct `arm64` (Apple Silicon) and `x64` (Intel) macOS bundles rather than bloated universal binaries.
+- **Symbol Stripping & Release Mode**: Compile Tauri with release profile flags (`cargo build --release` with symbol stripping) and enable R8/ProGuard shrinking (`minifyEnabled true`) for Android release APK builds.
+- **Asset Compression**: Compress image and icon assets (WebP/optimized PNGs) to avoid bundling redundant heavy binaries.
+
+### 2.5 GitHub Actions Automated Release Workflow
+- Automated CI/CD workflow defined in `.github/workflows/release.yml`:
+  - Triggers on git version tags (`v*.*.*`).
+  - Runs type checking (`tsc --noEmit`), Playwright E2E tests, and Vite build.
+  - Matrix runner builds native binaries for Android (`.apk`), Windows (`.exe`), macOS (`arm64`/`x64` `.dmg`), and packages release metadata.
+  - Automatically attaches all compiled artifacts to GitHub Releases.
+
+### 2.6 Free Hosting Targets (All support HTTPS + custom domain)
 - **Vercel** (free tier: 100GB bandwidth, unlimited personal projects)
 - **Netlify** (free tier: 100GB bandwidth, 300 build mins)
 - **Cloudflare Pages** (free: unlimited bandwidth, 500 builds/mo)
