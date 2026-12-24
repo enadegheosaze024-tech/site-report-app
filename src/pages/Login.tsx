@@ -166,13 +166,13 @@ export function Login() {
           identities.length === 0;
 
         if (isExplicitDuplicate) {
-          setError('Account already exists. Please sign in instead.');
+          setError('An account with this email already exists. Please sign in instead.');
           setSubmitting(false);
           return;
         }
 
         if (isSilentDuplicate) {
-          setError('This email is already under a registered account. Please sign in or reset your password.');
+          setError('An account with this email already exists. Please sign in instead.');
           setSubmitting(false);
           return;
         }
@@ -190,7 +190,7 @@ export function Login() {
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
       if (errMsg.includes('already registered') || errMsg.includes('already exists') || errMsg.includes('user_already_exists') || errMsg.includes('user already registered')) {
-        setError('Account already exists. Please sign in instead.');
+        setError('An account with this email already exists. Please sign in instead.');
       } else {
         setError(formatAuthError(err));
       }
