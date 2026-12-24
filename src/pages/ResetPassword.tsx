@@ -27,6 +27,7 @@ export function ResetPassword() {
 
   useEffect(() => {
     let isMounted = true;
+    let timeoutId: ReturnType<typeof setTimeout>;
 
     const verifyResetToken = async () => {
       try {
@@ -57,20 +58,29 @@ export function ResetPassword() {
         if (isMounted) {
           if (session) {
             setHasValidSession(true);
-            // Clean sensitive params from URL
+            setVerifying(false);
             window.history.replaceState({}, document.title, window.location.pathname);
           } else {
-            setHasValidSession(false);
-            setError('Auth session missing or expired. Please request a new password reset link.');
+            // Give a 3-second grace period for background Supabase auth state reconciliation
+            timeoutId = setTimeout(async () => {
+              if (isMounted) {
+                const { data: { session: retrySession } } = await supabase.auth.getSession();
+                if (retrySession) {
+                  setHasValidSession(true);
+                } else {
+                  setHasValidSession(false);
+                  setError('Auth session missing or expired. Please request a new password reset link.');
+                }
+                setVerifying(false);
+              }
+            }, 3000);
+            return;
           }
         }
       } catch (err: unknown) {
         if (isMounted) {
           setHasValidSession(false);
           setError('Failed to verify reset link. Please request a new one.');
-        }
-      } finally {
-        if (isMounted) {
           setVerifying(false);
         }
       }
@@ -80,15 +90,18 @@ export function ResetPassword() {
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (isMounted) {
-        if (event === 'PASSWORD_RECOVERY' || session) {
+        if (event === 'PASSWORD_RECOVERY' || event === 'SIGNED_IN' || session) {
+          if (timeoutId) clearTimeout(timeoutId);
           setHasValidSession(true);
           setVerifying(false);
+          window.history.replaceState({}, document.title, window.location.pathname);
         }
       }
     });
 
     return () => {
       isMounted = false;
+      if (timeoutId) clearTimeout(timeoutId);
       subscription.unsubscribe();
     };
   }, []);
