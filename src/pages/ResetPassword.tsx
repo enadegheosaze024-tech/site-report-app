@@ -24,9 +24,6 @@ export function ResetPassword() {
   const [verifying, setVerifying] = useState(true);
   const [hasValidSession, setHasValidSession] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [rawSearch] = useState(() => window.location.search);
-  const [rawHash] = useState(() => window.location.hash);
-  const [verifyErrorMsg, setVerifyErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -39,16 +36,15 @@ export function ResetPassword() {
 
         const accessToken = hashParams.get('access_token') || searchParams.get('access_token');
         const refreshToken = hashParams.get('refresh_token') || searchParams.get('refresh_token');
-        const code = searchParams.get('code');
-        const tokenHash = searchParams.get('token_hash');
-        const type = searchParams.get('type');
+        const code = searchParams.get('code') || hashParams.get('code');
+        const tokenHash = searchParams.get('token_hash') || hashParams.get('token_hash');
+        const type = searchParams.get('type') || hashParams.get('type');
 
         if (accessToken && refreshToken) {
           const { error: sessionErr } = await supabase.auth.setSession({
             access_token: accessToken,
             refresh_token: refreshToken,
           });
-          if (sessionErr) setVerifyErrorMsg(sessionErr.message);
           if (!sessionErr && isMounted) {
             setHasValidSession(true);
             setVerifying(false);
@@ -57,7 +53,6 @@ export function ResetPassword() {
           }
         } else if (code) {
           const { error: exchangeErr } = await supabase.auth.exchangeCodeForSession(window.location.href);
-          if (exchangeErr) setVerifyErrorMsg(exchangeErr.message);
           if (!exchangeErr && isMounted) {
             setHasValidSession(true);
             setVerifying(false);
@@ -69,7 +64,6 @@ export function ResetPassword() {
             token_hash: tokenHash,
             type: type as any,
           });
-          if (verifyErr) setVerifyErrorMsg(verifyErr.message);
           if (!verifyErr && isMounted) {
             setHasValidSession(true);
             setVerifying(false);
@@ -330,16 +324,6 @@ export function ResetPassword() {
             {error}
           </motion.div>
         )}
-
-        <div className="mt-4 p-3 rounded-xl bg-slate-100 border border-slate-300 text-[11px] font-mono text-slate-800 space-y-1 overflow-x-auto">
-          <div className="font-bold text-slate-900 border-b border-slate-200 pb-1 mb-1">Debug Info</div>
-          <div><span className="font-semibold">rawSearch:</span> {rawSearch || '(empty)'}</div>
-          <div><span className="font-semibold">rawHash:</span> {rawHash || '(empty)'}</div>
-          <div><span className="font-semibold">hasTokenHash:</span> {String(new URLSearchParams(rawSearch).has('token_hash') || new URLSearchParams(rawHash.replace(/^#/, '')).has('token_hash'))}</div>
-          <div><span className="font-semibold">hasCode:</span> {String(new URLSearchParams(rawSearch).has('code'))}</div>
-          <div><span className="font-semibold">type:</span> {new URLSearchParams(rawSearch).get('type') || new URLSearchParams(rawHash.replace(/^#/, '')).get('type') || '(none)'}</div>
-          <div><span className="font-semibold">verifyError:</span> {verifyErrorMsg || '(none)'}</div>
-        </div>
 
         <div className="mt-6 pt-6 border-t border-slate-100 text-center">
           <Link
