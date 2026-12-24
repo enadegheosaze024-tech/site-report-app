@@ -31,68 +31,71 @@ export function ResetPassword() {
 
     const verifyResetToken = async () => {
       try {
-        const searchParams = new URLSearchParams(window.location.search);
         const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+        const searchParams = new URLSearchParams(window.location.search);
 
-        const code = searchParams.get('code') || hashParams.get('code');
-        const tokenHash = searchParams.get('token_hash') || hashParams.get('token_hash');
-        const type = searchParams.get('type') || hashParams.get('type');
-        const accessToken = hashParams.get('access_token');
-        const refreshToken = hashParams.get('refresh_token');
+        const accessToken = hashParams.get('access_token') || searchParams.get('access_token');
+        const refreshToken = hashParams.get('refresh_token') || searchParams.get('refresh_token');
+        const code = searchParams.get('code');
+        const tokenHash = searchParams.get('token_hash');
+        const type = searchParams.get('type');
 
-        if (code) {
-          const { error: exchangeErr } = await supabase.auth.exchangeCodeForSession(code);
-          if (exchangeErr) {
-            console.error('Code exchange failed:', exchangeErr.message);
-            setError(exchangeErr.message);
-          }
-        } else if (tokenHash && type === 'recovery') {
-          const { error: otpErr } = await supabase.auth.verifyOtp({
-            token_hash: tokenHash,
-            type: 'recovery',
-          });
-          if (otpErr) {
-            console.error('OTP verification failed:', otpErr.message);
-            setError(otpErr.message);
-          }
-        } else if (accessToken && refreshToken) {
-          const { error: setSessionErr } = await supabase.auth.setSession({
+        if (accessToken && refreshToken) {
+          const { error: sessionErr } = await supabase.auth.setSession({
             access_token: accessToken,
             refresh_token: refreshToken,
           });
-          if (setSessionErr) {
-            console.error('Set session failed:', setSessionErr.message);
-            setError(setSessionErr.message);
-          }
-        }
-
-        // Check if we now have an active session
-        const { data: { session } } = await supabase.auth.getSession();
-        if (isMounted) {
-          if (session) {
+          if (!sessionErr && isMounted) {
             setHasValidSession(true);
             setVerifying(false);
             window.history.replaceState({}, document.title, window.location.pathname);
-          } else {
-            // Give a 3-second grace period for background Supabase auth state reconciliation
-            timeoutId = setTimeout(async () => {
-              if (isMounted) {
-                const { data: { session: retrySession } } = await supabase.auth.getSession();
-                if (retrySession) {
-                  setHasValidSession(true);
-                } else {
-                  setHasValidSession(false);
-                  if (!error) {
-                    setError('Auth session missing or expired. Please request a new password reset link.');
-                  }
-                }
-                setVerifying(false);
-              }
-            }, 3000);
+            return;
+          }
+        } else if (code) {
+          const { error: exchangeErr } = await supabase.auth.exchangeCodeForSession(window.location.href);
+          if (!exchangeErr && isMounted) {
+            setHasValidSession(true);
+            setVerifying(false);
+            window.history.replaceState({}, document.title, window.location.pathname);
+            return;
+          }
+        } else if (tokenHash && type) {
+          const { error: verifyErr } = await supabase.auth.verifyOtp({
+            token_hash: tokenHash,
+            type: type as any,
+          });
+          if (!verifyErr && isMounted) {
+            setHasValidSession(true);
+            setVerifying(false);
+            window.history.replaceState({}, document.title, window.location.pathname);
             return;
           }
         }
+
+        // 1. Check existing session (detectSessionInUrl automatically handles token_hash, code, and hash tokens on startup)
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session && isMounted) {
+          setHasValidSession(true);
+          setVerifying(false);
+          window.history.replaceState({}, document.title, window.location.pathname);
+          return;
+        }
+
+        // 2. Give a 3-second grace period for background Supabase auth state reconciliation / onAuthStateChange
+        timeoutId = setTimeout(async () => {
+          if (isMounted) {
+            const { data: { session: retrySession } } = await supabase.auth.getSession();
+            if (retrySession) {
+              setHasValidSession(true);
+            } else {
+              setHasValidSession(false);
+              setError('Auth session missing or expired. Please request a new password reset link.');
+            }
+            setVerifying(false);
+          }
+        }, 3000);
       } catch (err: unknown) {
+        console.error('verifyResetToken caught error:', err);
         if (isMounted) {
           setHasValidSession(false);
           setError(err instanceof Error ? err.message : 'Failed to verify reset link. Please request a new one.');
@@ -312,7 +315,7 @@ export function ResetPassword() {
             {message}
           </motion.div>
         )}
-        {error && !verifying && hasValidSession && (
+        {error && !verifying && (
           <motion.div
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
