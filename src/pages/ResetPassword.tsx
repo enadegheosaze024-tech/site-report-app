@@ -37,11 +37,14 @@ export function ResetPassword() {
         const code = searchParams.get('code') || hashParams.get('code');
         const tokenHash = searchParams.get('token_hash') || hashParams.get('token_hash');
         const type = searchParams.get('type') || hashParams.get('type');
+        const accessToken = hashParams.get('access_token');
+        const refreshToken = hashParams.get('refresh_token');
 
         if (code) {
           const { error: exchangeErr } = await supabase.auth.exchangeCodeForSession(code);
           if (exchangeErr) {
             console.error('Code exchange failed:', exchangeErr.message);
+            setError(exchangeErr.message);
           }
         } else if (tokenHash && type === 'recovery') {
           const { error: otpErr } = await supabase.auth.verifyOtp({
@@ -50,6 +53,16 @@ export function ResetPassword() {
           });
           if (otpErr) {
             console.error('OTP verification failed:', otpErr.message);
+            setError(otpErr.message);
+          }
+        } else if (accessToken && refreshToken) {
+          const { error: setSessionErr } = await supabase.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken,
+          });
+          if (setSessionErr) {
+            console.error('Set session failed:', setSessionErr.message);
+            setError(setSessionErr.message);
           }
         }
 
@@ -69,7 +82,9 @@ export function ResetPassword() {
                   setHasValidSession(true);
                 } else {
                   setHasValidSession(false);
-                  setError('Auth session missing or expired. Please request a new password reset link.');
+                  if (!error) {
+                    setError('Auth session missing or expired. Please request a new password reset link.');
+                  }
                 }
                 setVerifying(false);
               }
@@ -80,7 +95,7 @@ export function ResetPassword() {
       } catch (err: unknown) {
         if (isMounted) {
           setHasValidSession(false);
-          setError('Failed to verify reset link. Please request a new one.');
+          setError(err instanceof Error ? err.message : 'Failed to verify reset link. Please request a new one.');
           setVerifying(false);
         }
       }
@@ -90,11 +105,13 @@ export function ResetPassword() {
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (isMounted) {
-        if (event === 'PASSWORD_RECOVERY' || event === 'SIGNED_IN' || session) {
+        if (event === 'PASSWORD_RECOVERY' || event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || session) {
           if (timeoutId) clearTimeout(timeoutId);
-          setHasValidSession(true);
-          setVerifying(false);
-          window.history.replaceState({}, document.title, window.location.pathname);
+          if (session) {
+            setHasValidSession(true);
+            setVerifying(false);
+            window.history.replaceState({}, document.title, window.location.pathname);
+          }
         }
       }
     });
