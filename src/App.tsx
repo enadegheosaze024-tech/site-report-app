@@ -150,16 +150,6 @@ function App() {
       }
 
       if (
-        hash.includes('type=recovery') ||
-        search.includes('type=recovery') ||
-        hash.includes('recovery') ||
-        params.get('type') === 'recovery'
-      ) {
-        window.location.href = '/reset-password';
-        return;
-      }
-
-      if (
         hash.includes('type=signup') ||
         search.includes('type=signup') ||
         hash.includes('confirmation') ||

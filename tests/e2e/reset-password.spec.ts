@@ -50,4 +50,30 @@ test.describe('Reset Password Flow', () => {
     await expect(page.locator('input[placeholder="••••••••"]').filter({ visible: true }).first()).toBeVisible({ timeout: 8000 });
     await expect(page.locator('text=Set New Password').filter({ visible: true })).toBeVisible();
   });
+
+  test('token_hash and type=recovery query string is preserved before verifyOtp is called', async ({ page }) => {
+    const mockPayload = {
+      access_token: 'mock-access-token',
+      token_type: 'bearer',
+      expires_in: 3600,
+      refresh_token: 'mock-refresh-token',
+      user: { id: 'mock-user-id', email: 'test@example.com' },
+    };
+
+    let verifyCalled = false;
+    await page.route('**/auth/v1/verify*', async (route) => {
+      verifyCalled = true;
+      expect(page.url()).toContain('token_hash=test-token');
+      expect(page.url()).toContain('type=recovery');
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mockPayload) });
+    });
+
+    await page.route('**/auth/v1/session*', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mockPayload) });
+    });
+
+    await page.goto('/reset-password?token_hash=test-token&type=recovery');
+    await expect(page.locator('input[placeholder="••••••••"]').filter({ visible: true }).first()).toBeVisible({ timeout: 8000 });
+    expect(verifyCalled).toBe(true);
+  });
 });
