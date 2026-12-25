@@ -1,7 +1,7 @@
 // -------------------------------------------------------------------
 // Imports
 // -------------------------------------------------------------------
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { formatAuthError } from '@/lib/utils';
@@ -16,11 +16,19 @@ export function ForgotPassword() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
   const { resetPassword } = useAuth();
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setInterval(() => {
+      setCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [cooldown]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setMessage('');
     setError('');
     setSubmitting(true);
 
@@ -28,8 +36,20 @@ export function ForgotPassword() {
       const { error: err } = await resetPassword(email, {
         redirectTo: `${window.location.origin}/reset-password`,
       });
-      if (err) setError(formatAuthError(err));
-      else setMessage('If an account exists for that email address, we\'ve sent a password reset link. Please check your spam folder.');
+      if (err) {
+        const errMsg = formatAuthError(err);
+        const match = errMsg.match(/after (\d+) seconds?/i);
+        if (match && match[1]) {
+          const seconds = parseInt(match[1], 10);
+          setCooldown(seconds);
+          setError(`Too many requests. Please try again in ${seconds}s.`);
+        } else {
+          setError(errMsg);
+        }
+      } else {
+        setMessage('If an account exists for that email address, we\'ve sent a password reset link. Please check your spam folder.');
+        setCooldown(60);
+      }
     } catch (err: unknown) {
       setError(formatAuthError(err));
     } finally {
@@ -70,10 +90,10 @@ export function ForgotPassword() {
           </div>
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || cooldown > 0}
             className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white rounded-xl font-semibold text-sm shadow-sm transition-all disabled:opacity-60"
           >
-            {submitting ? 'Sending Link...' : 'Send Reset Link'}
+            {submitting ? 'Sending Link...' : cooldown > 0 ? `Resend in ${cooldown}s` : 'Send Reset Link'}
           </button>
         </form>
 
