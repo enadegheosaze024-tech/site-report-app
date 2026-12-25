@@ -74,7 +74,7 @@ export function ForgotPassword() {
       <motion.div
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
-        className="w-full max-w-md bg-white rounded-2xl shadow-xl shadow-slate-200/50 border border-slate-200/80 p-8"
+        className="w-full max-w-md bg-white rounded-xl shadow-sm border border-slate-300 p-8"
       >
         <div className="flex items-center gap-3 mb-6">
           <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600">
@@ -82,7 +82,7 @@ export function ForgotPassword() {
           </div>
           <div>
             <h1 className="text-xl font-bold text-slate-900">Reset Password</h1>
-            <p className="text-xs text-slate-500">Enter your email to receive recovery instructions.</p>
+            <p className="text-xs text-slate-600">Enter your email to receive recovery instructions.</p>
           </div>
         </div>
 

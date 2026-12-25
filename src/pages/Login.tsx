@@ -252,7 +252,7 @@ export function Login() {
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3 }}
-      className="w-full max-w-md bg-white rounded-2xl shadow-xl shadow-slate-200/50 border border-slate-200/80 p-6 sm:p-8 relative overflow-hidden mx-auto"
+      className="w-full max-w-md bg-white rounded-xl shadow-sm border border-slate-300 p-6 sm:p-8 relative overflow-hidden mx-auto"
     >
       {successRedirecting && mode === 'signin' && !authErrorBanner && (
         <motion.div
@@ -262,18 +262,18 @@ export function Login() {
         >
           <CheckCircle2 className="w-12 h-12 text-emerald-600 mb-3 animate-bounce" />
           <h3 className="text-lg font-bold text-slate-900">Workspace Authenticated</h3>
-          <p className="text-xs text-slate-500 mt-1">Entering Cedars daily report system...</p>
+          <p className="text-xs text-slate-600 mt-1">Entering Cedars daily report system...</p>
         </motion.div>
       )}
 
       <div className="mb-6">
-        <span className="text-xs font-semibold text-emerald-600 uppercase tracking-wider">
+        <span className="text-xs font-semibold text-emerald-700 uppercase tracking-wider">
           Cedars Portal
         </span>
         <h1 className="text-2xl font-bold text-slate-900 mt-1">
           {mode === 'signin' ? 'Sign In' : 'Create Account'}
         </h1>
-        <p className="text-sm text-slate-500 mt-1">
+        <p className="text-sm text-slate-600 mt-1">
           {mode === 'signin'
             ? 'Sign in to access your daily site reports and ledger'
             : 'Enter your credentials to set up your secure workspace'}

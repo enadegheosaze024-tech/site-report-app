@@ -100,7 +100,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                     name="unit_no"
                     placeholder="No."
                     defaultValue={entry.unit_no}
-                    className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-600 min-h-11"
+                    className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm text-slate-900 tabular-nums focus:outline-none focus:ring-1 focus:ring-blue-600 min-h-11"
                     onChange={e => handleChange(index, 'unit_no', e.target.value)}
                   />
                 </td>
@@ -112,7 +112,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                     step="0.01"
                     placeholder="0"
                     defaultValue={entry.hts}
-                    className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-600 min-h-11"
+                    className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm text-slate-900 tabular-nums focus:outline-none focus:ring-1 focus:ring-blue-600 min-h-11"
                     onChange={e => handleChange(index, 'hts', e.target.valueAsNumber)}
                   />
                 </td>

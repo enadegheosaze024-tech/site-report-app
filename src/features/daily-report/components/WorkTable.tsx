@@ -80,7 +80,7 @@ export const WorkTable: React.FC<WorkTableProps> = ({
                     step="1"
                     placeholder="0"
                     defaultValue={entry.item_no}
-                    className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-600 min-h-11"
+                    className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm text-slate-900 tabular-nums focus:outline-none focus:ring-1 focus:ring-blue-600 min-h-11"
                     onChange={e =>
                       handleChange(index, 'item_no', e.target.valueAsNumber)
                     }
@@ -113,7 +113,7 @@ export const WorkTable: React.FC<WorkTableProps> = ({
                     step="0.001"
                     placeholder="0"
                     defaultValue={entry.quantity}
-                    className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-600 min-h-11"
+                    className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm text-slate-900 tabular-nums focus:outline-none focus:ring-1 focus:ring-blue-600 min-h-11"
                     onChange={e =>
                       handleChange(index, 'quantity', e.target.valueAsNumber)
                     }
