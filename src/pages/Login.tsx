@@ -547,15 +547,18 @@ export function Login() {
       </div>
 
       {/* DESKTOP VIEW (>= 1024px / hidden lg:grid) */}
-      <div className="hidden lg:grid grid-cols-2 min-h-screen bg-slate-50 w-full">
+      <div className="hidden lg:grid grid-cols-2 min-h-screen bg-slate-50 w-full relative">
         {/* Left Hero Panel */}
         <div className="flex flex-col justify-between p-8 xl:p-12 bg-linear-to-br from-emerald-950 via-slate-900 to-slate-950 text-white relative overflow-hidden">
           <div className="absolute inset-0 opacity-10 bg-[radial-gradient(#10b981_1px,transparent_1px)] bg-size-[16px_16px]" />
           {renderHeroContent()}
+          {/* Smooth horizontal gradient blend overlay at the right seam */}
+          <div className="absolute right-0 top-0 bottom-0 w-28 bg-gradient-to-r from-transparent via-slate-950/40 to-slate-950/80 pointer-events-none z-20" />
         </div>
         {/* Right Auth Panel */}
-        <div className="flex items-center justify-center p-8 xl:p-12 overflow-y-auto">
-          <div className="w-full max-w-md">
+        <div className="flex items-center justify-center p-8 xl:p-12 overflow-y-auto relative bg-slate-50">
+          <div className="absolute left-0 top-0 bottom-0 w-28 bg-gradient-to-r from-slate-950/20 via-slate-900/5 to-transparent pointer-events-none z-20" />
+          <div className="w-full max-w-md relative z-10">
             {renderAuthCard()}
           </div>
         </div>
