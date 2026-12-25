@@ -29,7 +29,7 @@ export function ForgotPassword() {
         redirectTo: `${window.location.origin}/reset-password`,
       });
       if (err) setError(formatAuthError(err));
-      else setMessage('If an account exists for that email address, we\'ve sent a password reset link. Please check your inbox. Check your spam folder for the reset password link.');
+      else setMessage('If an account exists for that email address, we\'ve sent a password reset link. Please check your spam folder.');
     } catch (err: unknown) {
       setError(formatAuthError(err));
     } finally {
