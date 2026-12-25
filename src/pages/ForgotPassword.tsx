@@ -17,12 +17,23 @@ export function ForgotPassword() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [cooldown, setCooldown] = useState(0);
+  const [isRateLimited, setIsRateLimited] = useState(false);
   const { resetPassword } = useAuth();
 
   useEffect(() => {
-    if (cooldown <= 0) return;
+    if (cooldown <= 0) {
+      setIsRateLimited(false);
+      return;
+    }
     const timer = setInterval(() => {
-      setCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+      setCooldown((prev) => {
+        if (prev > 1) {
+          return prev - 1;
+        } else {
+          setIsRateLimited(false);
+          return 0;
+        }
+      });
     }, 1000);
     return () => clearInterval(timer);
   }, [cooldown]);
@@ -42,13 +53,14 @@ export function ForgotPassword() {
         if (match && match[1]) {
           const seconds = parseInt(match[1], 10);
           setCooldown(seconds);
-          setError(`Too many requests. Please try again in ${seconds}s.`);
+          setIsRateLimited(true);
         } else {
           setError(errMsg);
         }
       } else {
         setMessage('If an account exists for that email address, we\'ve sent a password reset link. Please check your spam folder.');
         setCooldown(60);
+        setIsRateLimited(false);
       }
     } catch (err: unknown) {
       setError(formatAuthError(err));
@@ -106,13 +118,15 @@ export function ForgotPassword() {
             {message}
           </motion.div>
         )}
-        {error && (
+        {(error || (isRateLimited && cooldown > 0)) && (
           <motion.div
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
             className="mt-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"
           >
-            {error}
+            {isRateLimited && cooldown > 0
+              ? `For security purposes, please wait ${cooldown}s before requesting another link.`
+              : error}
           </motion.div>
         )}
 
