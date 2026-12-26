@@ -406,13 +406,23 @@ export function ReportEditor() {
       savedReport = report as DailyReport;
       const reportId = savedReport.id as string;
 
-      await reportDraftStore.put<ReportFormData>({
-        local_id: localId || `${DRAFT_ID_PREFIX}${Date.now()}`,
-        data: { ...reportDataToSave, id: reportId },
-        sync_status: 'synced',
-        last_synced_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      });
+      // Clean up matching local drafts from IndexedDB since it's now synced
+      try {
+        const allDrafts = await reportDraftStore.getAll<ReportFormData>();
+        for (const d of allDrafts) {
+          const isMatch =
+            (d.data.id && d.data.id === reportId) ||
+            (d.data.report_no && savedReport.report_no && d.data.report_no.trim().toLowerCase() === savedReport.report_no.trim().toLowerCase()) ||
+            (d.data.project_name?.trim().toLowerCase() === savedReport.project_name.toLowerCase() && d.data.report_date === savedReport.report_date);
+          if (isMatch && d.local_id !== localId) {
+            await reportDraftStore.delete(d.local_id);
+          }
+        }
+      } catch (cleanupErr) {
+        console.error('Failed to cleanup synced draft during save:', cleanupErr);
+      }
+
+      await reportDraftStore.delete(localId || '');
 
       setSyncStatus('synced');
       const today = new Date().toISOString().slice(0, 10);

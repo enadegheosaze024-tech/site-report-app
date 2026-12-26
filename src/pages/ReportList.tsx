@@ -15,11 +15,13 @@ import {
 } from '@/features/daily-report/utils/exportReport';
 import { formatDate } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
-import { FileText, Plus, LogOut, Trash2, Edit3, Download, Share2, Search, CheckSquare, Square } from 'lucide-react';
+import { FileText, Plus, LogOut, Trash2, Edit3, Download, Share2, Search, CheckSquare, Square, AlertCircle, X } from 'lucide-react';
 
 interface LocalDraftRow {
   local_id: string;
   data: ReportFormData;
+  updated_at?: string;
+  hasUnsyncedChanges?: boolean;
 }
 
 type DeleteKind = 'supabase' | 'local';
@@ -33,6 +35,7 @@ export function ReportList() {
   const [localDrafts, setLocalDrafts] = useState<LocalDraftRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [notifications, setNotifications] = useState<string[]>([]);
   const navigate = useNavigate();
 
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
@@ -72,7 +75,7 @@ export function ReportList() {
 
   useEffect(() => {
     let mounted = true;
-    const fetchReports = async () => {
+    const fetchReportsAndCleanDrafts = async () => {
       const testAuth = typeof window !== 'undefined' && (
         new URLSearchParams(window.location.search).get('test-auth') === '1' ||
         sessionStorage.getItem('test-auth') === '1'
@@ -98,35 +101,86 @@ export function ReportList() {
       const { data, error } = await query;
 
       if (mounted) {
+        const remoteReports: DailyReport[] = (data as DailyReport[] | null) || [];
         if (error) {
           console.error('Error fetching reports:', error);
         } else {
-          setReports(data || []);
+          setReports(remoteReports);
         }
 
+        const newNotifications: string[] = [];
         try {
           const drafts = await reportDraftStore.getAll<ReportFormData>();
-          const validDrafts = [];
+          const validDrafts: LocalDraftRow[] = [];
+
           for (const d of drafts) {
+            const draftData = d.data;
             const isBlank =
-              !d.data.report_no?.trim() &&
-              d.data.materials.length === 0 &&
-              d.data.equipment.length === 0 &&
-              d.data.stockpile.length === 0 &&
-              d.data.work.length === 0 &&
-              !d.data.remark?.trim();
+              !draftData.report_no?.trim() &&
+              draftData.materials.length === 0 &&
+              draftData.equipment.length === 0 &&
+              draftData.stockpile.length === 0 &&
+              draftData.work.length === 0 &&
+              !draftData.remark?.trim();
 
             if (isBlank) {
               try {
                 await reportDraftStore.delete(d.local_id);
               } catch {}
-            } else if (d.sync_status !== 'synced') {
-              validDrafts.push(d);
+              continue;
+            }
+
+            // Match local draft against remote synced reports
+            const match = remoteReports.find(
+              (r) =>
+                (draftData.id && draftData.id === r.id) ||
+                (draftData.report_no &&
+                  r.report_no &&
+                  draftData.report_no.trim().toLowerCase() === r.report_no.trim().toLowerCase()) ||
+                (draftData.project_name?.trim().toLowerCase() === r.project_name.toLowerCase() &&
+                  draftData.report_date === r.report_date)
+            );
+
+            if (match) {
+              const draftTime = new Date(d.updated_at || 0).getTime();
+              const remoteTime = new Date(match.updated_at || 0).getTime();
+
+              if (draftTime > remoteTime) {
+                // Safety guard: Local draft has newer edits, keep it with unsaved changes indicator
+                validDrafts.push({
+                  local_id: d.local_id,
+                  data: d.data,
+                  updated_at: d.updated_at,
+                  hasUnsyncedChanges: true,
+                });
+              } else {
+                // Synced matching draft -> Explicitly delete from IndexedDB
+                try {
+                  await reportDraftStore.delete(d.local_id);
+                  const projectName = draftData.project_name || 'Untitled Project';
+                  const reportNo = draftData.report_no ? ` (#${draftData.report_no})` : '';
+                  newNotifications.push(
+                    `Local draft for "${projectName}"${reportNo} was deleted because it is synced.`
+                  );
+                } catch (delErr) {
+                  console.error('Failed to delete synced draft:', delErr);
+                }
+              }
+            } else {
+              // Not synced yet (offline or new draft without remote counterpart)
+              validDrafts.push({
+                local_id: d.local_id,
+                data: d.data,
+                updated_at: d.updated_at,
+                hasUnsyncedChanges: d.sync_status === 'pending',
+              });
             }
           }
-          setLocalDrafts(
-            validDrafts.map((d): LocalDraftRow => ({ local_id: d.local_id, data: d.data }))
-          );
+
+          setLocalDrafts(validDrafts);
+          if (newNotifications.length > 0) {
+            setNotifications((prev) => [...prev, ...newNotifications]);
+          }
         } catch (idbErr) {
           console.error('Error reading local drafts:', idbErr);
         }
@@ -135,7 +189,7 @@ export function ReportList() {
       }
     };
 
-    fetchReports();
+    fetchReportsAndCleanDrafts();
 
     const handleOnlineEvent = async () => {
       const testAuth = typeof window !== 'undefined' && (
@@ -157,11 +211,17 @@ export function ReportList() {
             try {
               await saveReportToSupabase(draft.data, userId);
               await reportDraftStore.delete(draft.local_id);
+              const projectName = draft.data.project_name || 'Untitled Project';
+              const reportNo = draft.data.report_no ? ` (#${draft.data.report_no})` : '';
+              setNotifications((prev) => [
+                ...prev,
+                `Local draft for "${projectName}"${reportNo} was deleted because it is synced.`,
+              ]);
             } catch (err) {
               console.error('Background sync on online event failed:', err);
             }
           }
-          fetchReports();
+          fetchReportsAndCleanDrafts();
         } catch (e) {
           console.error('Error in online event sync:', e);
         }
@@ -174,6 +234,10 @@ export function ReportList() {
       window.removeEventListener('online', handleOnlineEvent);
     };
   }, []);
+
+  const dismissNotification = (index: number) => {
+    setNotifications((prev) => prev.filter((_, i) => i !== index));
+  };
 
   const handleEditReport = (report: DailyReport | LocalDraftRow) => {
     if ('id' in report) {
@@ -404,6 +468,33 @@ export function ReportList() {
       {deleteDialog}
       {shareDialog}
       <div className="max-w-5xl mx-auto space-y-6">
+        {/* Notifications Toast / Banner Stack */}
+        {notifications.length > 0 && (
+          <div className="space-y-2">
+            {notifications.map((note, idx) => (
+              <motion.div
+                key={`notification-${idx}`}
+                initial={{ opacity: 0, y: -10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.98 }}
+                className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl shadow-sm flex items-center justify-between gap-3"
+              >
+                <div className="flex items-center gap-2.5">
+                  <FileText className="w-5 h-5 text-emerald-600 shrink-0" />
+                  <p className="text-sm font-medium text-emerald-900">{note}</p>
+                </div>
+                <button
+                  onClick={() => dismissNotification(idx)}
+                  className="p-1 text-emerald-700 hover:text-emerald-900 transition-colors rounded-lg"
+                  aria-label="Dismiss notification"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </motion.div>
+            ))}
+          </div>
+        )}
+
         {/* Header Bar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl shadow-sm border border-slate-200/80">
           <div>
@@ -662,6 +753,11 @@ export function ReportList() {
                           <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 text-xs font-mono font-semibold border border-amber-200">
                             Local draft
                           </span>
+                          {draft.hasUnsyncedChanges && (
+                            <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 text-xs font-semibold border border-rose-200 flex items-center gap-1">
+                              <AlertCircle className="w-3 h-3" /> Unsynced changes
+                            </span>
+                          )}
                         </div>
                         <p className="text-xs text-slate-500 mt-0.5">
                           Report No: {draft.data.report_no || '—'} · Local draft storage

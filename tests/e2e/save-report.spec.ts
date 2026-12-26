@@ -268,4 +268,180 @@ test.describe('Save Report', () => {
 
     await expect(page.locator('text=Local draft')).not.toBeVisible();
   });
+
+  test('synced local draft is explicitly deleted from IndexedDB and notifies user', async ({ page }) => {
+    const remoteReport = {
+      id: 'remote-synced-id-001',
+      project_name: 'CONSTRUCTION OF OWERRINTA ROAD =5.5KM',
+      report_no: 'DR-2900',
+      report_date: '2026-12-26',
+      location: 'Abia State',
+      updated_at: '2026-12-26T12:00:00.000Z',
+    };
+
+    await page.route('**/rest/v1/*', async (route) => {
+      const method = route.request().method();
+      const url = route.request().url();
+      if (method === 'GET' && url.includes('/daily_reports')) {
+        await route.fulfill({
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify([remoteReport]),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify([]),
+      });
+    });
+
+    await page.goto('/report/list?test-auth=1');
+    await page.waitForLoadState('networkidle');
+
+    // Seed a stale/synced local draft in IndexedDB matching the remote report
+    await page.evaluate(async () => {
+      const req = indexedDB.open('site-report', 1);
+      await new Promise<void>((resolve, reject) => {
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains('report-drafts')) {
+            db.createObjectStore('report-drafts', { keyPath: 'local_id' });
+          }
+        };
+        req.onsuccess = () => {
+          const db = req.result;
+          const tx = db.transaction('report-drafts', 'readwrite');
+          const store = tx.objectStore('report-drafts');
+          store.put({
+            local_id: 'draft-synced-001',
+            sync_status: 'pending',
+            last_synced_at: null,
+            updated_at: '2026-12-26T11:00:00.000Z', // Older than remote updated_at
+            data: {
+              id: 'remote-synced-id-001',
+              project_name: 'CONSTRUCTION OF OWERRINTA ROAD =5.5KM',
+              report_no: 'DR-2900',
+              report_date: '2026-12-26',
+              weather: 'SUNNY',
+              remark: '',
+              materials: [],
+              equipment: [],
+              stockpile: [],
+              work: [],
+            },
+          });
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        };
+        req.onerror = () => reject(req.error);
+      });
+    });
+
+    // Reload /report/list to trigger explicit cleanup and notification
+    await page.reload();
+    await page.waitForLoadState('networkidle');
+
+    // Verify notification is visible
+    await expect(
+      page.getByText('Local draft for "CONSTRUCTION OF OWERRINTA ROAD =5.5KM" (#DR-2900) was deleted because it is synced.')
+    ).toBeVisible();
+
+    // Verify draft was actually deleted from IndexedDB
+    const remainingDrafts = await page.evaluate(async () => {
+      const req = indexedDB.open('site-report', 1);
+      return await new Promise<any[]>((resolve, reject) => {
+        req.onsuccess = () => {
+          const db = req.result;
+          const tx = db.transaction('report-drafts', 'readonly');
+          const store = tx.objectStore('report-drafts');
+          const getReq = store.getAll();
+          getReq.onsuccess = () => resolve(getReq.result);
+          getReq.onerror = () => reject(getReq.error);
+        };
+        req.onerror = () => reject(req.error);
+      });
+    });
+
+    expect(remainingDrafts.find((d) => d.local_id === 'draft-synced-001')).toBeUndefined();
+  });
+
+  test('local draft with newer offline edits is preserved with Unsynced changes badge', async ({ page }) => {
+    const remoteReport = {
+      id: 'remote-unsynced-id-002',
+      project_name: 'CONSTRUCTION OF OWERRINTA ROAD =5.5KM',
+      report_no: 'DR-2901',
+      report_date: '2026-12-26',
+      location: 'Abia State',
+      updated_at: '2026-12-26T10:00:00.000Z',
+    };
+
+    await page.route('**/rest/v1/*', async (route) => {
+      const method = route.request().method();
+      const url = route.request().url();
+      if (method === 'GET' && url.includes('/daily_reports')) {
+        await route.fulfill({
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify([remoteReport]),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify([]),
+      });
+    });
+
+    await page.goto('/report/list?test-auth=1');
+    await page.waitForLoadState('networkidle');
+
+    // Seed a newer local draft in IndexedDB
+    await page.evaluate(async () => {
+      const req = indexedDB.open('site-report', 1);
+      await new Promise<void>((resolve, reject) => {
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains('report-drafts')) {
+            db.createObjectStore('report-drafts', { keyPath: 'local_id' });
+          }
+        };
+        req.onsuccess = () => {
+          const db = req.result;
+          const tx = db.transaction('report-drafts', 'readwrite');
+          const store = tx.objectStore('report-drafts');
+          store.put({
+            local_id: 'draft-newer-002',
+            sync_status: 'pending',
+            last_synced_at: null,
+            updated_at: '2026-12-26T14:00:00.000Z', // Newer than remote updated_at
+            data: {
+              id: 'remote-unsynced-id-002',
+              project_name: 'CONSTRUCTION OF OWERRINTA ROAD =5.5KM',
+              report_no: 'DR-2901',
+              report_date: '2026-12-26',
+              weather: 'SUNNY',
+              remark: 'Newer offline edit',
+              materials: [],
+              equipment: [],
+              stockpile: [],
+              work: [],
+            },
+          });
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        };
+        req.onerror = () => reject(req.error);
+      });
+    });
+
+    await page.reload();
+    await page.waitForLoadState('networkidle');
+
+    // Verify safety guard kept the draft and surfaced Unsynced changes badge
+    await expect(page.getByText('Unsynced changes')).toBeVisible();
+    await expect(page.locator('text=Local draft for')).not.toBeVisible();
+  });
 });
