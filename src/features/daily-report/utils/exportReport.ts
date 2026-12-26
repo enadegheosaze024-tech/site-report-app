@@ -129,63 +129,73 @@ function buildReportPDF(data: ReportFormData) {
   // --- 3. MATERIALS & EQUIPMENT (Side-by-side) ---
   const halfWidth = (contentWidth - 5) / 2;
 
-  // Materials
+  // Materials (DELIVERY OF MATERIALS)
   (doc as any).autoTable({
     startY: currentY,
     margin: { left: margin },
     tableWidth: halfWidth,
     theme: 'grid',
-    head: [['MATERIALS DELIVERED', 'UNIT', 'QTY']],
-    body: data.materials.map((m) => [m.material_name, m.unit, m.quantity]),
+    head: [['NO.', 'DELIVERY OF MATERIALS', 'UNIT', 'QTY']],
+    body: data.materials.map((m, idx) => [idx + 1, m.material_name, m.unit, m.quantity]),
     styles: { fontSize: 8, cellPadding: 1.5 },
     headStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0] },
+    columnStyles: {
+      0: { cellWidth: 10, halign: 'center' },
+    },
   });
 
   const materialsY = (doc as any).lastAutoTable.finalY;
 
-  // Equipment
+  // Equipment (MACHINES & EQUIPMENT)
   (doc as any).autoTable({
     startY: currentY,
     margin: { left: margin + halfWidth + 5 },
     tableWidth: halfWidth,
     theme: 'grid',
-    head: [['EQUIPMENT ON SITE', 'NO.', 'HTS']],
-    body: data.equipment.map((e) => [`${e.category} (${e.equipment_id})`, e.unit_no, e.hts]),
+    head: [['NO.', 'ID', 'CATEGORY', 'NO.', 'HTS']],
+    body: data.equipment.map((e, idx) => [idx + 1, e.equipment_id, e.category, e.unit_no, e.hts]),
     styles: { fontSize: 8, cellPadding: 1.5 },
     headStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0] },
+    columnStyles: {
+      0: { cellWidth: 10, halign: 'center' },
+    },
   });
 
   const equipmentY = (doc as any).lastAutoTable.finalY;
   currentY = Math.max(materialsY, equipmentY) + 8;
 
-  // --- 4. STOCKPILE ---
+  // --- 4. STOCKPILE (MATERIAL STOCKPILE) ---
   (doc as any).autoTable({
     startY: currentY,
     margin: { left: margin },
     tableWidth: halfWidth,
     theme: 'grid',
-    head: [['STOCKPILE ON SITE', 'UNIT', 'QTY']],
-    body: data.stockpile.map((s) => [s.material_name, s.unit, s.quantity]),
+    head: [['NO.', 'MATERIAL STOCKPILE', 'UNIT', 'QTY']],
+    body: data.stockpile.map((s, idx) => [idx + 1, s.material_name, s.unit, s.quantity]),
     styles: { fontSize: 8, cellPadding: 1.5 },
     headStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0] },
+    columnStyles: {
+      0: { cellWidth: 10, halign: 'center' },
+    },
   });
 
   currentY = (doc as any).lastAutoTable.finalY + 8;
 
-  // --- 5. WORK DONE SECTION (Full Width) ---
+  // --- 5. WORK DONE SECTION (DESCRIPTION OF WORK DONE) ---
   (doc as any).autoTable({
     startY: currentY,
     margin: { left: margin, right: margin },
     theme: 'grid',
-    head: [['ITEM NO.', 'DESCRIPTION OF WORK DONE', 'UNIT', 'QTY']],
-    body: data.work.map((w) => [w.item_no, w.work_description, w.unit, w.quantity]),
+    head: [['NO.', 'ITEM', 'DESCRIPTION OF WORK DONE', 'UNIT', 'QTY']],
+    body: data.work.map((w, idx) => [idx + 1, w.item_no, w.work_description, w.unit, w.quantity]),
     styles: { fontSize: 8, cellPadding: 2 },
     headStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0] },
     columnStyles: {
-      0: { cellWidth: 20 },
-      1: { cellWidth: 'auto' },
-      2: { cellWidth: 20 },
+      0: { cellWidth: 12, halign: 'center' },
+      1: { cellWidth: 25 },
+      2: { cellWidth: 'auto' },
       3: { cellWidth: 20 },
+      4: { cellWidth: 20, halign: 'right' },
     },
   });
 
