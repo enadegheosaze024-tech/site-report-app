@@ -123,12 +123,13 @@ export function ReportList() {
               draftData.work.length === 0 &&
               !draftData.remark?.trim();
 
-            if (isBlank) {
+            // Never delete offline pending drafts (they may have unsaved changes even if report_no is empty)
+            if (isBlank && d.sync_status !== 'pending') {
               try {
                 await reportDraftStore.delete(d.local_id);
               } catch {}
-              continue;
             }
+            continue;
 
             // Match local draft against remote synced reports
             const match = remoteReports.find(
@@ -143,7 +144,7 @@ export function ReportList() {
 
             if (match) {
               const draftTime = new Date(d.updated_at || 0).getTime();
-              const remoteTime = new Date(match.updated_at || 0).getTime();
+              const remoteTime = new Date(match!.updated_at || 0).getTime();
 
               if (draftTime > remoteTime) {
                 // Safety guard: Local draft has newer edits, keep it with unsaved changes indicator

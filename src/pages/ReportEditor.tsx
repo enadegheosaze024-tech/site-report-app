@@ -394,7 +394,7 @@ export function ReportEditor() {
             last_synced_at: null,
             updated_at: new Date().toISOString(),
           });
-          setSyncStatus('synced');
+          setSyncStatus('pending');
           alert('Not signed in — report saved offline. Sign in to sync to Supabase.');
           setData(emptyReport(new Date().toISOString().slice(0, 10)));
           return;
