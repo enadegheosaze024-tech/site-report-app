@@ -387,16 +387,19 @@ export function ReportEditor() {
       } else {
         const { data: authData, error: authError } = await supabase.auth.getUser();
         if (authError || !authData?.user) {
-          await reportDraftStore.put<ReportFormData>({
-            local_id: localId || `${DRAFT_ID_PREFIX}${Date.now()}`,
-            data,
-            sync_status: 'pending',
-            last_synced_at: null,
-            updated_at: new Date().toISOString(),
-          });
+          try {
+            await reportDraftStore.put<ReportFormData>({
+              local_id: localId || `${DRAFT_ID_PREFIX}${Date.now()}`,
+              data: reportDataToSave,
+              sync_status: 'pending',
+              last_synced_at: null,
+              updated_at: new Date().toISOString(),
+            });
+          } catch (putErr) {
+            console.error('Offline IndexedDB put failed:', putErr);
+          }
           setSyncStatus('pending');
           alert('Not signed in — report saved offline. Sign in to sync to Supabase.');
-          setData(emptyReport(new Date().toISOString().slice(0, 10)));
           return;
         }
         userId = authData.user.id;
