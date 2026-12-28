@@ -45,6 +45,13 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
     );
   }
 
+  // Allow offline access to cached reports — do not block navigation when
+  // Supabase auth is unreachable. ReportList renders cached snapshots offline
+  // and shows a reconnect notice. Only redirect online-but-unauthenticated users.
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return <>{children}</>;
+  }
+
   if (!user && !testAuth) {
     return <Navigate to="/login" replace />;
   }
