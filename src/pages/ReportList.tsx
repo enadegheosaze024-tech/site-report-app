@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
-import { reportDraftStore } from '@/lib/idb';
+import { reportDraftStore, reportSnapshotStore } from '@/lib/idb';
 import {
   deleteReportFromSupabase,
   fetchReportSections,
@@ -102,10 +102,43 @@ export function ReportList() {
 
       if (mounted) {
         const remoteReports: DailyReport[] = (data as DailyReport[] | null) || [];
+        let reportsToShow = remoteReports;
+        let usedSnapshot = false;
+
         if (error) {
           console.error('Error fetching reports:', error);
+          // Fall back to locally cached snapshots when offline or Supabase reads fail
+          try {
+            const snapshotRecords = await reportSnapshotStore.getAll<DailyReport>();
+            const snapshots = snapshotRecords.map((s) => s.data);
+            if (snapshots.length > 0) {
+              reportsToShow = snapshots as DailyReport[];
+              usedSnapshot = true;
+            }
+          } catch (snapshotErr) {
+            console.error('Error reading report snapshots:', snapshotErr);
+          }
         } else {
           setReports(remoteReports);
+          reportsToShow = remoteReports;
+          // Persist freshly synced reports to snapshot store for offline fallback
+          try {
+            for (const r of remoteReports) {
+              await reportSnapshotStore.put<DailyReport>({
+                local_id: r.id,
+                data: r,
+                sync_status: 'synced',
+                last_synced_at: new Date().toISOString(),
+                updated_at: new Date().toISOString(),
+              });
+            }
+          } catch (snapshotPutErr) {
+            console.error('Error writing report snapshots:', snapshotPutErr);
+          }
+        }
+
+        if (usedSnapshot) {
+          setReports(reportsToShow);
         }
 
         const newNotifications: string[] = [];
@@ -527,7 +560,7 @@ export function ReportList() {
                 <motion.div
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="absolute right-0 mt-2 w-64 bg-white border border-slate-200 rounded-2xl shadow-xl p-4 z-50"
+                  className="absolute right-0 mt-2 max-w-[calc(100vw-2rem)] max-h-[calc(100vh-4rem)] overflow-y-auto bg-white border border-slate-200 rounded-2xl shadow-xl p-4 z-50"
                 >
                   <p className="text-sm font-semibold text-slate-900 mb-3">
                     Are you sure you want to exit the application?
@@ -594,7 +627,7 @@ export function ReportList() {
                     <motion.div
                       initial={{ opacity: 0, y: 8 }}
                       animate={{ opacity: 1, y: 0 }}
-                      className="absolute right-0 mt-2 w-64 bg-white border border-slate-200 rounded-2xl shadow-xl p-4 z-50"
+                      className="absolute right-0 mt-2 max-w-[calc(100vw-2rem)] max-h-[calc(100vh-4rem)] overflow-y-auto bg-white border border-slate-200 rounded-2xl shadow-xl p-4 z-50"
                     >
                       <p className="text-xs font-semibold text-slate-900 mb-3">
                         Delete {selectedItems.size} selected report(s)? Cannot be undone.

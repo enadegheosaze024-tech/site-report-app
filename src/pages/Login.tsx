@@ -182,7 +182,7 @@ export function Login() {
           setSubmitting(false);
         } else {
           setSignupSentNotice(true);
-          setMessage('Account created successfully! Please check your email inbox for the confirmation link before signing in.');
+          setMessage('Account created successfully! Please check your spam folder for confirmation link before signing in.');
           setMode('signin');
           setSubmitting(false);
         }
@@ -323,7 +323,7 @@ export function Login() {
           className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-center gap-2"
         >
           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span>Account created successfully! Please check your email inbox for the confirmation link before signing in.</span>
+          <span>Account created successfully! Please check your spam folder for confirmation link before signing in.</span>
         </motion.div>
       )}
 

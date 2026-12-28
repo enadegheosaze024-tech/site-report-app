@@ -42,24 +42,27 @@ class OfflineStore {
   private dbPromise: Promise<IDBPDatabase> | null = null;
   private readonly dbName: string;
   private readonly storeName: string;
+  private readonly keyPath: string;
 
-  constructor(dbName: string, storeName: string) {
+  constructor(dbName: string, storeName: string, keyPath = 'local_id') {
     this.dbName = dbName;
     this.storeName = storeName;
+    this.keyPath = keyPath;
   }
 
   // -------------------------------------------------------------------
   // Data Loading / API Calls (IndexedDB)
   // -------------------------------------------------------------------
   // getDb opens (and caches) the IndexedDB database, creating the object
-  // store keyed by local_id on first use.
+  // store keyed by keyPath on first use.
   private async getDb(): Promise<IDBPDatabase> {
     if (!this.dbPromise) {
       const storeName = this.storeName;
+      const keyPath = this.keyPath;
       this.dbPromise = openDB(this.dbName, 1, {
         upgrade(db) {
           if (!db.objectStoreNames.contains(storeName)) {
-            db.createObjectStore(storeName, { keyPath: 'local_id' });
+            db.createObjectStore(storeName, { keyPath });
           }
         },
       });
@@ -103,6 +106,9 @@ class OfflineStore {
 // -------------------------------------------------------------------
 // reportDraftStore holds in-progress daily report drafts.
 // ledgerDraftStore holds in-progress private ledger entry drafts.
+// reportSnapshotStore holds previously synced report snapshots for
+// offline read fallback on /report/list.
 // Kept in separate stores so daily-report and ledger data stay isolated.
 export const reportDraftStore = new OfflineStore('site-report', 'report-drafts');
 export const ledgerDraftStore = new OfflineStore('site-report', 'ledger-drafts');
+export const reportSnapshotStore = new OfflineStore('site-report', 'report-snapshots');

@@ -122,7 +122,7 @@ export const ReportHeader: React.FC<ReportHeaderProps> = ({
           Save Header
         </Button>
         <span className="text-xs text-slate-500">
-          Header changes are saved locally and synced to Supabase.
+          Header changes are saved locally and synced when you sign in.
         </span>
       </div>
     </section>

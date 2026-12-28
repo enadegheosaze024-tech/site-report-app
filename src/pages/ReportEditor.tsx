@@ -402,7 +402,7 @@ export function ReportEditor() {
             return;
           }
           setSyncStatus('pending');
-          alert('Not signed in — report saved offline. Sign in to sync to Supabase.');
+          alert('Not signed in — report saved offline. Sign in to sync your reports.');
           return;
         }
         userId = authData.user.id;
@@ -516,7 +516,7 @@ export function ReportEditor() {
                 <motion.div
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="absolute right-0 mt-2 w-64 bg-white border border-slate-200 rounded-2xl shadow-xl p-3 z-50"
+                  className="absolute right-0 mt-2 max-w-[calc(100vw-2rem)] max-h-[calc(100vh-4rem)] overflow-y-auto bg-white border border-slate-200 rounded-2xl shadow-xl p-3 z-50"
                 >
                   <p className="text-xs font-semibold text-slate-900 mb-2">Save changes to report?</p>
                   <div className="flex flex-col gap-1.5">
@@ -554,7 +554,7 @@ export function ReportEditor() {
                 <motion.div
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="absolute right-0 mt-2 w-64 bg-white border border-slate-200 rounded-2xl shadow-xl p-4 z-50"
+                  className="absolute right-0 mt-2 max-w-[calc(100vw-2rem)] max-h-[calc(100vh-4rem)] overflow-y-auto bg-white border border-slate-200 rounded-2xl shadow-xl p-4 z-50"
                 >
                   <p className="text-xs font-semibold text-slate-900 mb-3">
                     Are you sure you want to exit the app?
