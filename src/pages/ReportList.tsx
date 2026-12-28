@@ -89,10 +89,17 @@ export function ReportList() {
         setUserSession(true);
         return 'test-user-0000-0000-0000-000000000001';
       }
-      const { data: authData } = await supabase.auth.getUser();
-      const userId = authData?.user?.id ?? null;
-      setUserSession(!!userId);
-      return userId;
+      try {
+        const { data: authData } = await supabase.auth.getUser();
+        const userId = authData?.user?.id ?? null;
+        setUserSession(!!userId);
+        return userId;
+      } catch (err) {
+        // Offline or auth service unreachable — treat as unauthenticated for read fallback
+        console.warn('Auth unavailable (offline?), falling back to cached reports:', err);
+        setUserSession(null);
+        return null;
+      }
     };
 
     const syncPendingDrafts = async (source: string) => {
@@ -128,32 +135,52 @@ export function ReportList() {
 
     const fetchReportsAndCleanDrafts = async () => {
       const userId = await resolveUserId();
-      if (!userId) {
-        setLoading(false);
-        return;
+
+      // Try Supabase fetch only when we have an authenticated user
+      let remoteReports: DailyReport[] = [];
+      let supabaseError: any = null;
+
+      if (userId) {
+        try {
+          let query = supabase
+            .from('daily_reports')
+            .select('*')
+            .order('report_date', { ascending: false });
+          query = query.eq('user_id', userId);
+          const { data, error } = await query;
+          supabaseError = error;
+          if (!error) {
+            remoteReports = (data as DailyReport[] | null) || [];
+          }
+        } catch (e) {
+          supabaseError = e;
+          console.error('Supabase fetch threw:', e);
+        }
       }
 
-      let query = supabase
-        .from('daily_reports')
-        .select('*')
-        .order('report_date', { ascending: false });
-      query = query.eq('user_id', userId);
-      const { data, error } = await query;
+      let reportsToShow: DailyReport[] = remoteReports;
+      let showedCachedOffline = false;
 
       if (mounted) {
-        const remoteReports: DailyReport[] = (data as DailyReport[] | null) || [];
-        let reportsToShow = remoteReports;
-        let usedSnapshot = false;
-
-        if (error) {
-          console.error('Error fetching reports:', error);
-          // Fall back to locally cached snapshots when offline or Supabase reads fail
+        if (supabaseError || !userId) {
+          // Offline or unauthenticated: fall back to locally cached snapshots
+          // IDB is per-origin so no user_id filter is needed — last signed-in user's
+          // snapshots are already isolated by database.
           try {
             const snapshotRecords = await reportSnapshotStore.getAll<DailyReport>();
-            const snapshots = snapshotRecords.map((s) => s.data);
+            const snapshots: DailyReport[] = snapshotRecords
+              .map((s) => {
+                // Safely unwrap { data, ...metadata } records, or use the record directly
+                if (s && typeof s === 'object' && 'data' in s && s.data) {
+                  return s.data as unknown as DailyReport;
+                }
+                return s as unknown as DailyReport;
+              })
+              .filter(Boolean);
+
             if (snapshots.length > 0) {
-              reportsToShow = snapshots as DailyReport[];
-              usedSnapshot = true;
+              reportsToShow = snapshots;
+              showedCachedOffline = true;
             }
           } catch (snapshotErr) {
             console.error('Error reading report snapshots:', snapshotErr);
@@ -177,8 +204,14 @@ export function ReportList() {
           }
         }
 
-        if (usedSnapshot) {
-          setReports(reportsToShow);
+        setReports(reportsToShow);
+
+        // Surface a concise non-blocking offline notice when showing cached data without a session
+        if (showedCachedOffline && !userSession) {
+          setNotifications((prev) => [
+            ...prev,
+            'Showing cached reports offline — sign in to sync with Supabase.',
+          ]);
         }
 
         const newNotifications: string[] = [];
