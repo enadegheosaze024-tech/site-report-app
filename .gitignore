@@ -16,3 +16,6 @@ coverage/
 .claude-flow/
 .swarm/
 .vercel
+
+audit-screenshots/
+tests/e2e/capture-audit-screenshots.spec.ts
