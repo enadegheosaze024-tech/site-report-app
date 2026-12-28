@@ -32,6 +32,26 @@ export interface DraftRecord<T> {
 }
 
 // -------------------------------------------------------------------
+// IndexedDB Schema
+// -------------------------------------------------------------------
+// DB_VERSION drives schema migrations. Bump when adding/renaming object stores
+// so returning users' existing databases get upgraded via the `upgrade` hook.
+export const DB_VERSION = 2;
+
+// Object stores created on first use / migration. Each OfflineStore instance
+// registers itself here so the shared upgrade hook creates every store exactly
+// once, even when stores are instantiated in different modules.
+const storesToCreate: Array<{ name: string; keyPath: string }> = [];
+
+function ensureStores(db: IDBPDatabase) {
+  for (const { name, keyPath } of storesToCreate) {
+    if (!db.objectStoreNames.contains(name)) {
+      db.createObjectStore(name, { keyPath });
+    }
+  }
+}
+
+// -------------------------------------------------------------------
 // OfflineStore Class
 // -------------------------------------------------------------------
 // OfflineStore is a small IndexedDB CRUD wrapper, scoped by database name
@@ -42,28 +62,24 @@ class OfflineStore {
   private dbPromise: Promise<IDBPDatabase> | null = null;
   private readonly dbName: string;
   private readonly storeName: string;
-  private readonly keyPath: string;
 
   constructor(dbName: string, storeName: string, keyPath = 'local_id') {
     this.dbName = dbName;
     this.storeName = storeName;
-    this.keyPath = keyPath;
+    storesToCreate.push({ name: storeName, keyPath });
   }
 
   // -------------------------------------------------------------------
   // Data Loading / API Calls (IndexedDB)
   // -------------------------------------------------------------------
-  // getDb opens (and caches) the IndexedDB database, creating the object
-  // store keyed by keyPath on first use.
+  // getDb opens (and caches) the IndexedDB database. On version change the
+  // upgrade hook runs ensureStores to add any missing object stores.
   private async getDb(): Promise<IDBPDatabase> {
     if (!this.dbPromise) {
-      const storeName = this.storeName;
-      const keyPath = this.keyPath;
-      this.dbPromise = openDB(this.dbName, 1, {
+      const dbName = this.dbName;
+      this.dbPromise = openDB(dbName, DB_VERSION, {
         upgrade(db) {
-          if (!db.objectStoreNames.contains(storeName)) {
-            db.createObjectStore(storeName, { keyPath });
-          }
+          ensureStores(db);
         },
       });
     }

@@ -15,6 +15,7 @@ import {
 } from '@/features/daily-report/utils/exportReport';
 import { formatDate } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
+import { SyncBanner } from '@/components/SyncBanner';
 import { FileText, Plus, LogOut, Trash2, Edit3, Download, Share2, Search, CheckSquare, Square, AlertCircle, X } from 'lucide-react';
 
 interface LocalDraftRow {
@@ -36,6 +37,9 @@ export function ReportList() {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [notifications, setNotifications] = useState<string[]>([]);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [userSession, setUserSession] = useState<boolean | null>(null);
+  const retrySyncRef = useRef<(() => Promise<void>) | null>(null);
   const navigate = useNavigate();
 
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
@@ -75,22 +79,58 @@ export function ReportList() {
 
   useEffect(() => {
     let mounted = true;
-    const fetchReportsAndCleanDrafts = async () => {
-      const testAuth = typeof window !== 'undefined' && (
-        new URLSearchParams(window.location.search).get('test-auth') === '1' ||
-        sessionStorage.getItem('test-auth') === '1'
-      );
 
-      let userId: string | null = null;
+    const resolveUserId = async (): Promise<string | null> => {
+      const testAuth =
+        typeof window !== 'undefined' &&
+        (new URLSearchParams(window.location.search).get('test-auth') === '1' ||
+          sessionStorage.getItem('test-auth') === '1');
       if (testAuth) {
-        userId = 'test-user-0000-0000-0000-000000000001';
-      } else {
-        const { data: authData } = await supabase.auth.getUser();
-        userId = authData?.user?.id ?? null;
-        if (!userId) {
-          setLoading(false);
-          return;
+        setUserSession(true);
+        return 'test-user-0000-0000-0000-000000000001';
+      }
+      const { data: authData } = await supabase.auth.getUser();
+      const userId = authData?.user?.id ?? null;
+      setUserSession(!!userId);
+      return userId;
+    };
+
+    const syncPendingDrafts = async (source: string) => {
+      const userId = await resolveUserId();
+      if (!userId) {
+        setSyncError('Sign in to sync your drafts.');
+        return;
+      }
+      setSyncError(null);
+      try {
+        const drafts = await reportDraftStore.getAll<ReportFormData>();
+        const pendingDrafts = drafts.filter((d) => d.sync_status === 'pending');
+        for (const draft of pendingDrafts) {
+          try {
+            await saveReportToSupabase(draft.data, userId);
+            await reportDraftStore.delete(draft.local_id);
+            const projectName = draft.data.project_name || 'Untitled Project';
+            const reportNo = draft.data.report_no ? ` (#${draft.data.report_no})` : '';
+            setNotifications((prev) => [
+              ...prev,
+              `Local draft for "${projectName}"${reportNo} was synced from ${source}.`,
+            ]);
+          } catch (err) {
+            console.error(`Background sync on ${source} failed:`, err);
+          }
         }
+        fetchReportsAndCleanDrafts();
+      } catch (e) {
+        console.error('Error syncing pending drafts:', e);
+        setSyncError('Sync failed — tap Retry sync to try again.');
+      }
+    };
+
+    const fetchReportsAndCleanDrafts = async () => {
+      const userId = await resolveUserId();
+      if (!userId) {
+        setLoading(false);
+        return;
       }
 
       let query = supabase
@@ -225,43 +265,18 @@ export function ReportList() {
 
     fetchReportsAndCleanDrafts();
 
+    retrySyncRef.current = () => syncPendingDrafts('manual-retry');
+
     const handleOnlineEvent = async () => {
-      const testAuth = typeof window !== 'undefined' && (
-        new URLSearchParams(window.location.search).get('test-auth') === '1' ||
-        sessionStorage.getItem('test-auth') === '1'
-      );
-      let userId: string | null = null;
-      if (testAuth) {
-        userId = 'test-user-0000-0000-0000-000000000001';
-      } else {
-        const { data: authData } = await supabase.auth.getUser();
-        userId = authData?.user?.id ?? null;
-      }
-      if (userId) {
-        try {
-          const drafts = await reportDraftStore.getAll<ReportFormData>();
-          const pendingDrafts = drafts.filter((d) => d.sync_status === 'pending');
-          for (const draft of pendingDrafts) {
-            try {
-              await saveReportToSupabase(draft.data, userId);
-              await reportDraftStore.delete(draft.local_id);
-              const projectName = draft.data.project_name || 'Untitled Project';
-              const reportNo = draft.data.report_no ? ` (#${draft.data.report_no})` : '';
-              setNotifications((prev) => [
-                ...prev,
-                `Local draft for "${projectName}"${reportNo} was deleted because it is synced.`,
-              ]);
-            } catch (err) {
-              console.error('Background sync on online event failed:', err);
-            }
-          }
-          fetchReportsAndCleanDrafts();
-        } catch (e) {
-          console.error('Error in online event sync:', e);
-        }
-      }
+      syncPendingDrafts('reconnection');
     };
     window.addEventListener('online', handleOnlineEvent);
+    document.addEventListener('visibilitychange', () => {
+      syncPendingDrafts('visibility');
+    });
+    window.addEventListener('focus', () => {
+      syncPendingDrafts('focus');
+    });
 
     return () => {
       mounted = false;
@@ -279,6 +294,10 @@ export function ReportList() {
     } else {
       navigate('/report');
     }
+  };
+
+  const handleRetrySyncList = async () => {
+    await retrySyncRef.current?.();
   };
 
   const handleDeleteReport = (kind: DeleteKind, id: string) => {
@@ -499,6 +518,13 @@ export function ReportList() {
 
   return (
     <div className="min-h-screen bg-slate-50/70 p-4 sm:p-8">
+      <SyncBanner
+        isOffline={typeof navigator !== 'undefined' && !navigator.onLine}
+        isSyncing={false}
+        syncError={syncError}
+        onRetrySync={handleRetrySyncList}
+        missingSession={!userSession}
+      />
       {deleteDialog}
       {shareDialog}
       <div className="max-w-5xl mx-auto space-y-6">

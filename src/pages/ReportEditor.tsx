@@ -43,11 +43,12 @@ import { motion } from 'framer-motion';
 // -------------------------------------------------------------------
 export function ReportEditor() {
   const navigate = useNavigate();
-  const { signOut, loading: authLoading } = useAuth();
+  const { signOut, loading: authLoading, user: authUser } = useAuth();
   const [data, setData] = useState<ReportFormData | null>(null);
   const [localId, setLocalId] = useState<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('synced');
   const [loading, setLoading] = useState(true);
+  const [syncError, setSyncError] = useState<string | null>(null);
   const [showSaveMenu, setShowSaveMenu] = useState(false);
   const saveMenuRef = useRef<HTMLDivElement>(null);
   const [showExitMenu, setShowExitMenu] = useState(false);
@@ -461,9 +462,56 @@ export function ReportEditor() {
     }
   };
 
+  const handleRetrySync = async () => {
+    if (!data || !localId) return;
+    setSyncError(null);
+    setSyncStatus('pending');
+    try {
+      const domReportNo =
+        typeof document !== 'undefined'
+          ? (document.querySelector('input[name="report_no"]') as HTMLInputElement)?.value
+          : '';
+      const currentReportNo =
+        domReportNo !== undefined && domReportNo !== '' ? domReportNo : data.report_no;
+      const reportDataToSave = domReportNo ? { ...data, report_no: currentReportNo } : data;
+
+      const testAuth =
+        typeof window !== 'undefined' &&
+        (new URLSearchParams(window.location.search).get('test-auth') === '1' ||
+          sessionStorage.getItem('test-auth') === '1');
+
+      let userId: string | null = null;
+      if (testAuth) {
+        userId = 'test-user-0000-0000-0000-000000000001';
+      } else {
+        const { data: authData, error: authError } = await supabase.auth.getUser();
+        if (authError || !authData?.user) {
+          setSyncError('Sign in to sync your reports.');
+          setSyncStatus('conflict');
+          return;
+        }
+        userId = authData.user.id;
+      }
+
+      await saveReportToSupabase(reportDataToSave, userId!);
+      await reportDraftStore.delete(localId || '');
+      setSyncStatus('synced');
+    } catch (err) {
+      console.error('Retry sync failed:', err);
+      setSyncError(err instanceof Error ? err.message : 'Sync failed');
+      setSyncStatus('conflict');
+    }
+  };
+
   return (
     <div className="min-h-screen bg-slate-50/70 p-4 sm:p-8">
-      <SyncBanner />
+      <SyncBanner
+        isOffline={typeof navigator !== 'undefined' && !navigator.onLine}
+        isSyncing={syncStatus === 'pending'}
+        syncError={syncStatus === 'conflict' ? syncError ?? 'Sync failed' : null}
+        onRetrySync={handleRetrySync}
+        missingSession={!authUser}
+      />
       <div className="max-w-4xl mx-auto space-y-6">
         {/* Top Header Bar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl shadow-sm border border-slate-200/80">
