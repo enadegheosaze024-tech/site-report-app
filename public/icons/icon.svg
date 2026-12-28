@@ -4,11 +4,11 @@
     d="M170 160h172v32H170zM170 210h172v32H170zM170 260h172v32H170z"
     fill="#ffffff"
   />
-  <rect x="176" y="320" width="160" height="80" fill="#10b981" rx="24" />
-  <text x="256" y="352" text-anchor="middle" fill="#ffffff" font-size="16" font-family="sans-serif">
+  <rect x="176" y="320" width="160" height="100" fill="#10b981" rx="24" />
+  <text x="256" y="355" text-anchor="middle" dominant-baseline="central" fill="#ffffff" font-size="20" font-family="sans-serif">
     SITE
   </text>
-  <text x="256" y="376" text-anchor="middle" fill="#ffffff" font-size="16" font-family="sans-serif">
+  <text x="256" y="375" text-anchor="middle" dominant-baseline="central" fill="#ffffff" font-size="20" font-family="sans-serif">
     REPORT
   </text>
 </svg>
