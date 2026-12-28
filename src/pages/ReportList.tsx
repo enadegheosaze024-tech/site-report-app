@@ -251,7 +251,6 @@ export function ReportList() {
                 await reportDraftStore.delete(d.local_id);
               } catch {}
             }
-            continue;
 
             // Match local draft against remote synced reports
             const match = remoteReports.find(
