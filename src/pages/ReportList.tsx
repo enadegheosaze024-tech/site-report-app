@@ -189,7 +189,23 @@ export function ReportList() {
           setReports(remoteReports);
           reportsToShow = remoteReports;
           // Persist freshly synced reports to snapshot store for offline fallback
+          // Upsert current reports AND prune stale snapshot entries no longer on server
           try {
+            const serverIds = new Set(remoteReports.map((r) => r.id));
+            const existingSnapshots = await reportSnapshotStore.getAll<DailyReport>();
+            const snapshotIdsToDelete = existingSnapshots
+              .map((s) => {
+                if (s && typeof s === 'object' && 'local_id' in s && s.local_id) {
+                  return s.local_id as string;
+                }
+                return null;
+              })
+              .filter((id): id is string => id !== null && !serverIds.has(id));
+
+            for (const id of snapshotIdsToDelete) {
+              await reportSnapshotStore.delete(id);
+            }
+
             for (const r of remoteReports) {
               await reportSnapshotStore.put<DailyReport>({
                 local_id: r.id,
@@ -200,7 +216,7 @@ export function ReportList() {
               });
             }
           } catch (snapshotPutErr) {
-            console.error('Error writing report snapshots:', snapshotPutErr);
+            console.error('Error writing/pruning report snapshots:', snapshotPutErr);
           }
         }
 
