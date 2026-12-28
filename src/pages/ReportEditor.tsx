@@ -397,6 +397,9 @@ export function ReportEditor() {
             });
           } catch (putErr) {
             console.error('Offline IndexedDB put failed:', putErr);
+            setSyncStatus('conflict');
+            alert('Offline save failed — your changes were not saved. Please try again.');
+            return;
           }
           setSyncStatus('pending');
           alert('Not signed in — report saved offline. Sign in to sync to Supabase.');
