@@ -210,7 +210,7 @@ export function ReportList() {
         if (showedCachedOffline && !userSession) {
           setNotifications((prev) => [
             ...prev,
-            'Showing cached reports offline — sign in to sync with Supabase.',
+            'Showing cached reports offline — reconnect to sync.',
           ]);
         }
 
