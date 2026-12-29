@@ -302,7 +302,7 @@ test.describe('Save Report', () => {
 
     // Seed a stale/synced local draft in IndexedDB matching the remote report
     await page.evaluate(async () => {
-      const req = indexedDB.open('site-report', 1);
+      const req = indexedDB.open('site-report', 2);
       await new Promise<void>((resolve, reject) => {
         req.onupgradeneeded = () => {
           const db = req.result;
@@ -350,7 +350,7 @@ test.describe('Save Report', () => {
 
     // Verify draft was actually deleted from IndexedDB
     const remainingDrafts = await page.evaluate(async () => {
-      const req = indexedDB.open('site-report', 1);
+      const req = indexedDB.open('site-report', 2);
       return await new Promise<any[]>((resolve, reject) => {
         req.onsuccess = () => {
           const db = req.result;
@@ -400,7 +400,7 @@ test.describe('Save Report', () => {
 
     // Seed a newer local draft in IndexedDB
     await page.evaluate(async () => {
-      const req = indexedDB.open('site-report', 1);
+      const req = indexedDB.open('site-report', 2);
       await new Promise<void>((resolve, reject) => {
         req.onupgradeneeded = () => {
           const db = req.result;
