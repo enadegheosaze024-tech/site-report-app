@@ -14,13 +14,32 @@ import { Settings as SettingsIcon, User, Lock, Mail, LogOut, ArrowLeft, Trash2, 
   -------------------------------------------------------------------
   Supabase Backend Note: `delete_my_account` RPC Function Signature
   -------------------------------------------------------------------
+  Create this RPC in the Supabase Dashboard SQL Editor (it is NOT applied
+  automatically by a migration). It is SECURITY DEFINER but scoped strictly
+  to auth.uid() so a user can only delete their own account. App-table rows
+  are deleted first (scoped to auth.uid()); RLS on those tables enforces
+  user isolation. Deleting from auth.users cascades to public.profiles
+  (ON DELETE CASCADE) and any other tables referencing auth.users.
+
   CREATE OR REPLACE FUNCTION public.delete_my_account()
   RETURNS void
-  LANGUAGE sql
+  LANGUAGE plpgsql
   SECURITY DEFINER
   AS $$
-    DELETE FROM auth.users WHERE id = auth.uid();
+  BEGIN
+    -- Only the authenticated user themselves can delete their own account.
+    delete from public.daily_reports where user_id = auth.uid();
+    delete from public.ledger_entries where user_id = auth.uid();
+    delete from public.material_deliveries where user_id = auth.uid();
+    delete from public.equipment_entries where user_id = auth.uid();
+    delete from public.stockpile_entries where user_id = auth.uid();
+    delete from public.work_entries where user_id = auth.uid();
+    delete from auth.users where id = auth.uid();
+  END;
   $$;
+
+  REVOKE EXECUTE ON FUNCTION public.delete_my_account() FROM public, anon;
+  GRANT EXECUTE ON FUNCTION public.delete_my_account() TO authenticated;
 */
 
 // -------------------------------------------------------------------
@@ -42,7 +61,7 @@ export function Settings() {
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
-  const { user, signOut, updatePassword, updateEmail, reauthenticate, loading } = useAuth();
+  const { user, signOut, updatePassword, updateEmail, reauthenticate, deleteMyAccount, loading } = useAuth();
 
   const handleSignOut = async () => {
     setMessage('');
@@ -58,14 +77,14 @@ export function Settings() {
     setDeletingAccount(true);
 
     try {
-      const userId = user?.id || 'test-user-id';
+      // 1. Delete user's rows from app tables scoped to auth.uid()
+      //    (RLS enforces user_id = auth.uid() on each table.)
+      await supabase.from('daily_reports').delete().eq('user_id', user!.id);
+      await supabase.from('ledger_entries').delete().eq('user_id', user!.id);
 
-      // 1. Delete user's rows from app tables scoped to user_id
-      await supabase.from('daily_reports').delete().eq('user_id', userId);
-      await supabase.from('ledger_entries').delete().eq('user_id', userId);
-
-      // 2. Call Supabase RPC to delete user from auth.users
-      const { error: rpcError } = await supabase.rpc('delete_my_account');
+      // 2. Call the delete_my_account RPC to delete the auth.users row.
+      //    Must be created in the Supabase Dashboard SQL Editor (see note above).
+      const { error: rpcError } = await deleteMyAccount();
       if (rpcError) {
         console.error('Failed to delete account via RPC:', rpcError.message);
         setError('Could not delete account. Please try again.');

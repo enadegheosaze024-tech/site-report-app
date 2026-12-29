@@ -22,6 +22,33 @@ if (!supabaseUrl || !supabaseAnonKey) {
 }
 
 // -------------------------------------------------------------------
+// Revocation checker callback (registered by useAuth.ts to avoid circular import)
+// -------------------------------------------------------------------
+// When a Supabase REST/auth response returns 401 or 403, the registered
+// checker (verifyActiveSession in useAuth.ts) re-validates the session
+// against public.profiles.is_active so revoked/deactivated users are
+// signed out promptly. A re-entrancy guard prevents infinite loops.
+let revocationChecker: (() => Promise<void>) | null = null;
+let isCheckingRevocation = false;
+
+export function registerRevocationChecker(fn: () => Promise<void>) {
+  revocationChecker = fn;
+}
+
+async function revocationAwareFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const response = await fetch(input, init);
+  if ((response.status === 401 || response.status === 403) && revocationChecker && !isCheckingRevocation) {
+    isCheckingRevocation = true;
+    try {
+      await revocationChecker();
+    } finally {
+      isCheckingRevocation = false;
+    }
+  }
+  return response;
+}
+
+// -------------------------------------------------------------------
 // Supabase Client (exported)
 // -------------------------------------------------------------------
 // Typed Supabase client with session persistence and auto-refresh enabled.
@@ -30,5 +57,8 @@ export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
   auth: {
     persistSession: true,
     autoRefreshToken: true,
+  },
+  global: {
+    fetch: revocationAwareFetch,
   },
 });

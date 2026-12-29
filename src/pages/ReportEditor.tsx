@@ -194,7 +194,8 @@ export function ReportEditor() {
     let mounted = true;
     const loadDraft = async () => {
       if (reportIdParam) {
-        const testAuth = typeof window !== 'undefined' && (
+        const isDev = import.meta.env.DEV;
+        const testAuth = isDev && typeof window !== 'undefined' && (
           new URLSearchParams(window.location.search).get('test-auth') === '1' ||
           sessionStorage.getItem('test-auth') === '1'
         );
@@ -475,23 +476,14 @@ export function ReportEditor() {
         domReportNo !== undefined && domReportNo !== '' ? domReportNo : data.report_no;
       const reportDataToSave = domReportNo ? { ...data, report_no: currentReportNo } : data;
 
-      const testAuth =
-        typeof window !== 'undefined' &&
-        (new URLSearchParams(window.location.search).get('test-auth') === '1' ||
-          sessionStorage.getItem('test-auth') === '1');
-
       let userId: string | null = null;
-      if (testAuth) {
-        userId = 'test-user-0000-0000-0000-000000000001';
-      } else {
-        const { data: authData, error: authError } = await supabase.auth.getUser();
-        if (authError || !authData?.user) {
-          setSyncError('Sign in to sync your reports.');
-          setSyncStatus('conflict');
-          return;
-        }
-        userId = authData.user.id;
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError || !authData?.user) {
+        setSyncError('Sign in to sync your reports.');
+        setSyncStatus('conflict');
+        return;
       }
+      userId = authData.user.id;
 
       await saveReportToSupabase(reportDataToSave, userId!);
       await reportDraftStore.delete(localId || '');

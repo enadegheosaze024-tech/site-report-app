@@ -25,8 +25,9 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
 
   // Test-only bypass: skip auth when ?test-auth=1 is in the URL or set in sessionStorage.
-  // This lets E2E tests reach protected routes without real Supabase auth.
-  const testAuth = typeof window !== 'undefined' && (
+  // Gated strictly behind import.meta.env.DEV — never active in production builds.
+  const isDev = import.meta.env.DEV;
+  const testAuth = isDev && typeof window !== 'undefined' && (
     new URLSearchParams(window.location.search).get('test-auth') === '1' ||
     sessionStorage.getItem('test-auth') === '1'
   );
@@ -132,10 +133,16 @@ const router = createBrowserRouter([
 // -------------------------------------------------------------------
 // App initializes the auth listener and provides the router.
 function App() {
-  const loading = useAuth((state) => state.loading);
+  const { loading, verifyActiveSession, accountStatus } = useAuth((state) => ({
+    loading: state.loading,
+    verifyActiveSession: state.verifyActiveSession,
+    accountStatus: state.accountStatus,
+  }));
 
-  // Test-only bypass: skip loading wait if ?test-auth=1 is in the URL
-  const testAuth = typeof window !== 'undefined' && (
+  // Test-only bypass: skip loading wait if ?test-auth=1 is in the URL.
+  // Gated strictly behind import.meta.env.DEV — never active in production builds.
+  const isDev = import.meta.env.DEV;
+  const testAuth = isDev && typeof window !== 'undefined' && (
     new URLSearchParams(window.location.search).get('test-auth') === '1' ||
     sessionStorage.getItem('test-auth') === '1'
   );
@@ -169,11 +176,31 @@ function App() {
     };
     handleAuthRedirect();
 
+    // Verify session against public.profiles.is_active on startup (revocation guard).
+    if (!testAuth) {
+      verifyActiveSession();
+    }
+
     const subscription = useAuth.getState().init();
     return () => {
       subscription.unsubscribe();
     };
-  }, [testAuth]);
+  }, [verifyActiveSession, testAuth]);
+
+  // Deactivated / revoked account: show a clear notice without wiping IndexedDB drafts.
+  if (accountStatus === 'deactivated') {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 p-6 text-center">
+        <div className="max-w-md bg-white p-8 rounded-2xl shadow-sm border border-slate-200">
+          <h2 className="text-lg font-semibold text-slate-900 mb-2">Account deactivated</h2>
+          <p className="text-slate-600 mb-6">
+            This account has been deactivated by an administrator. Your offline drafts are
+            preserved locally — contact your administrator to reactivate your account.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   if (loading && !testAuth) {
     return (
