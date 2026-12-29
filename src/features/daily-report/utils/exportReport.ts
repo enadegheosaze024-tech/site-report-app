@@ -273,8 +273,27 @@ export async function shareReportPDF(data: ReportFormData) {
   const pdfBlob = await doc.output('blob');
   const file = new File([pdfBlob], `report-${data.report_no || 'draft'}.pdf`, { type: 'application/pdf' });
 
+  const downloadFallback = (message?: string) => {
+    const url = URL.createObjectURL(pdfBlob);
+    const link = document.createElement('a');
+    link.style.display = 'none';
+    link.setAttribute('href', url);
+    link.setAttribute('download', `report-${data.report_no || 'draft'}.pdf`);
+    document.body.appendChild(link);
+    link.click();
+    setTimeout(() => {
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    }, 5000);
+    if (message) alert(message);
+  };
+
   if (typeof navigator !== 'undefined' && 'share' in navigator && navigator.canShare && navigator.canShare({ files: [file] })) {
     try {
+      if (!navigator.onLine) {
+        downloadFallback("You're offline — PDF downloaded instead of sharing.");
+        return;
+      }
       await new Promise((resolve) => setTimeout(resolve, 200));
       await navigator.share({
         files: [file],
@@ -283,19 +302,13 @@ export async function shareReportPDF(data: ReportFormData) {
       });
       return;
     } catch (err) {
-      console.error('Sharing failed:', err);
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        // User cancelled the share sheet — no message needed
+        return;
+      }
+      downloadFallback('Share failed — PDF downloaded instead.');
     }
+  } else {
+    downloadFallback();
   }
-
-  const url = URL.createObjectURL(pdfBlob);
-  const link = document.createElement('a');
-  link.style.display = 'none';
-  link.setAttribute('href', url);
-  link.setAttribute('download', `report-${data.report_no || 'draft'}.pdf`);
-  document.body.appendChild(link);
-  link.click();
-  setTimeout(() => {
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  }, 5000);
 }

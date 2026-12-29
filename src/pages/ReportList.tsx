@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { reportDraftStore, reportSnapshotStore } from '@/lib/idb';
+import type { DraftRecord } from '@/lib/idb';
 import {
   deleteReportFromSupabase,
   fetchReportSections,
@@ -466,35 +467,75 @@ export function ReportList() {
     report: DailyReport,
     fn: (data: ReportFormData) => void | Promise<void>
   ) => {
-    const { data: reportRow, error } = await supabase
-      .from('daily_reports')
-      .select('*')
-      .eq('id', report.id)
-      .single();
-    if (error || !reportRow) {
-      alert('Failed to load report.');
-      return;
+    // 1. Try Supabase first (online path — full header + sections)
+    try {
+      const { data: reportRow, error } = await supabase
+        .from('daily_reports')
+        .select('*')
+        .eq('id', report.id)
+        .single();
+      if (!error && reportRow) {
+        const row = reportRow as DailyReport;
+        const sections = await fetchReportSections(report.id);
+        const data: ReportFormData = {
+          id: row.id,
+          project_name: row.project_name,
+          location: row.location,
+          report_no: row.report_no,
+          report_date: row.report_date,
+          weather: row.weather,
+          remark: row.remark ?? '',
+          materials: sections.materials,
+          equipment: sections.equipment,
+          stockpile: sections.stockpile,
+          work: sections.work,
+          contractor_submitted_by: row.contractor_submitted_by,
+          contractor_submitted_at: row.contractor_submitted_at,
+          engineer_received_by: row.engineer_received_by,
+          engineer_received_at: row.engineer_received_at,
+        };
+        await fn(data);
+        return;
+      }
+    } catch {
+      // fall through to offline snapshot fallback below
     }
-    const row = reportRow as DailyReport;
-    const sections = await fetchReportSections(report.id);
-    const data: ReportFormData = {
-      id: row.id,
-      project_name: row.project_name,
-      location: row.location,
-      report_no: row.report_no,
-      report_date: row.report_date,
-      weather: row.weather,
-      remark: row.remark ?? '',
-      materials: sections.materials,
-      equipment: sections.equipment,
-      stockpile: sections.stockpile,
-      work: sections.work,
-      contractor_submitted_by: row.contractor_submitted_by,
-      contractor_submitted_at: row.contractor_submitted_at,
-      engineer_received_by: row.engineer_received_by,
-      engineer_received_at: row.engineer_received_at,
-    };
-    await fn(data);
+
+    // 2. Fall back to local snapshot store (works offline — header only)
+    try {
+      const snapshots = await reportSnapshotStore.getAll<DailyReport>();
+      const record = snapshots.find((s) => {
+        const rec = s as DraftRecord<DailyReport>;
+        const localId = rec.local_id ?? rec.data?.id;
+        return localId === report.id;
+      });
+      if (record) {
+        const row = record.data;
+        const data: ReportFormData = {
+          id: row.id,
+          project_name: row.project_name,
+          location: row.location,
+          report_no: row.report_no,
+          report_date: row.report_date,
+          weather: row.weather,
+          remark: row.remark ?? '',
+          materials: [],
+          equipment: [],
+          stockpile: [],
+          work: [],
+          contractor_submitted_by: row.contractor_submitted_by,
+          contractor_submitted_at: row.contractor_submitted_at,
+          engineer_received_by: row.engineer_received_by,
+          engineer_received_at: row.engineer_received_at,
+        };
+        await fn(data);
+        return;
+      }
+    } catch {
+      // fall through to error message below
+    }
+
+    alert('This report isnt cached for offline access — reconnect to download it.');
   };
 
   const deleteDialog = pendingDelete ? (
