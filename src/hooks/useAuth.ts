@@ -106,13 +106,33 @@ export const useAuth = create<AuthState>((set) => ({
       return;
     }
 
-    const { data: profile, error: profileError } = await (supabase.from as any)('public.profiles')
-      .select('is_active, role')
-      .eq('id', data.user.id)
-      .single();
+    // Query the user's profile. Fail open: if the table is missing, the row
+    // isn't found yet, or the fetch is offline/mocked, fall back to the
+    // standard Supabase Auth state rather than deactivating the account.
+    let profile: { is_active?: boolean } | null = null;
+    try {
+      const { data: profileData, error: profileError } = await (supabase.from as any)('public.profiles')
+        .select('is_active, role')
+        .eq('id', data.user.id)
+        .maybeSingle();
 
-    if (profileError || !(profile as any)?.is_active) {
-      // User is deactivated or profile missing: sign out cleanly.
+      profile = profileData ?? null;
+
+      // Only deactivate when the profile explicitly says is_active = false.
+      // Missing row / missing table / transient errors fail open.
+      if (profileError && profileError.code !== 'PGRST116') {
+        // Real error other than "no rows found": don't deactivate on uncertainty.
+        set({ user: data.user, session: useAuth.getState().session ?? null, accountStatus: null, loading: false });
+        return;
+      }
+    } catch {
+      // Network offline / unreachable: fail open, keep standard auth state.
+      set({ user: data.user, session: useAuth.getState().session ?? null, accountStatus: null, loading: false });
+      return;
+    }
+
+    if (profile?.is_active === false) {
+      // User is deactivated: sign out cleanly.
       // Do NOT clear IndexedDB report-drafts — offline drafts are preserved.
       await supabase.auth.signOut();
       set({ user: null, session: null, accountStatus: 'deactivated', loading: false });

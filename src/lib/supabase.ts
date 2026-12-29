@@ -36,8 +36,19 @@ export function registerRevocationChecker(fn: () => Promise<void>) {
 }
 
 async function revocationAwareFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
   const response = await fetch(input, init);
-  if ((response.status === 401 || response.status === 403) && revocationChecker && !isCheckingRevocation) {
+
+  // Skip triggering revocation checks for the check itself or auth user calls
+  // to avoid recursive loops and redundant traffic.
+  const isAuthOrProfile = url.includes('/auth/v1/user') || url.includes('/rest/v1/profiles');
+
+  if (
+    (response.status === 401 || response.status === 403) &&
+    revocationChecker &&
+    !isCheckingRevocation &&
+    !isAuthOrProfile
+  ) {
     isCheckingRevocation = true;
     try {
       await revocationChecker();

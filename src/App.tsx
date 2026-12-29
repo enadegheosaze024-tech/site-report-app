@@ -133,9 +133,8 @@ const router = createBrowserRouter([
 // -------------------------------------------------------------------
 // App initializes the auth listener and provides the router.
 function App() {
-  const { loading, verifyActiveSession, accountStatus } = useAuth((state) => ({
+  const { loading, accountStatus } = useAuth((state) => ({
     loading: state.loading,
-    verifyActiveSession: state.verifyActiveSession,
     accountStatus: state.accountStatus,
   }));
 
@@ -176,16 +175,11 @@ function App() {
     };
     handleAuthRedirect();
 
-    // Verify session against public.profiles.is_active on startup (revocation guard).
-    if (!testAuth) {
-      verifyActiveSession();
-    }
-
     const subscription = useAuth.getState().init();
     return () => {
       subscription.unsubscribe();
     };
-  }, [verifyActiveSession, testAuth]);
+  }, [testAuth]);
 
   // Deactivated / revoked account: show a clear notice without wiping IndexedDB drafts.
   if (accountStatus === 'deactivated') {
