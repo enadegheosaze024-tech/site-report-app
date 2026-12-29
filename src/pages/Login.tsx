@@ -209,7 +209,7 @@ export function Login() {
           Smart Construction Management & Ledger
         </p>
         <p className="text-slate-300 text-sm sm:text-base leading-relaxed">
-          Professional daily site reporting, zero-safe calculations, and private financial tracking built for modern engineering teams.
+          Professional daily site reporting, clean layouts, safe totals, and private financial tracking built for modern engineering teams.
         </p>
       </div>
 
@@ -221,19 +221,19 @@ export function Login() {
           <div className="flex items-start gap-2 bg-black/20 p-2.5 rounded-xl border border-white/5">
             <span className="text-emerald-400 font-bold">•</span>
             <div>
-              <span className="font-semibold text-white">Offline-First IndexedDB Drafts</span> — Work seamlessly without connection; local edits sync silently to Supabase upon reconnection.
+              <span className="font-semibold text-white">Offline-First Drafts</span> — Work seamlessly without signal; edits sync automatically upon reconnection.
             </div>
           </div>
           <div className="flex items-start gap-2 bg-black/20 p-2.5 rounded-xl border border-white/5">
             <span className="text-emerald-400 font-bold">•</span>
             <div>
-              <span className="font-semibold text-white">Structured PDF & CSV Reports</span> — Professional layout with zero-safe totals, weather tracking, and contractor/engineer sign-off.
+              <span className="font-semibold text-white">Structured PDF & CSV Reports</span> — Clean layouts with safe totals, weather tracking, and engineer sign-off.
             </div>
           </div>
           <div className="flex items-start gap-2 bg-black/20 p-2.5 rounded-xl border border-white/5">
             <span className="text-emerald-400 font-bold">•</span>
             <div>
-              <span className="font-semibold text-white">Private Financial Ledger</span> — Isolated income and expense tracking secured by Supabase RLS policies.
+              <span className="font-semibold text-white">Private Financial Ledger</span> — Account-isolated income and expense tracking with strict access controls.
             </div>
           </div>
         </div>
@@ -468,7 +468,7 @@ export function Login() {
                 Smart Construction Management & Ledger
               </h1>
               <p className="text-slate-300 text-sm sm:text-base leading-relaxed">
-                Professional daily site reporting, zero-safe calculations, and private financial tracking built for modern engineering teams.
+                Professional daily site reporting, clean layouts, safe totals, and private financial tracking built for modern engineering teams.
               </p>
             </div>
 
@@ -480,19 +480,19 @@ export function Login() {
                 <div className="flex items-start gap-2 bg-black/20 p-2.5 rounded-xl border border-white/5">
                   <span className="text-emerald-400 font-bold">•</span>
                   <div>
-                    <span className="font-semibold text-white">Offline-First IndexedDB Drafts</span> — Work seamlessly without connection; local edits sync silently to Supabase upon reconnection.
+                    <span className="font-semibold text-white">Offline-First Drafts</span> — Work seamlessly without signal; edits sync automatically upon reconnection.
                   </div>
                 </div>
                 <div className="flex items-start gap-2 bg-black/20 p-2.5 rounded-xl border border-white/5">
                   <span className="text-emerald-400 font-bold">•</span>
                   <div>
-                    <span className="font-semibold text-white">Structured PDF & CSV Reports</span> — Professional layout with zero-safe totals, weather tracking, and contractor/engineer sign-off.
+                    <span className="font-semibold text-white">Structured PDF & CSV Reports</span> — Clean layouts with safe totals, weather tracking, and engineer sign-off.
                   </div>
                 </div>
                 <div className="flex items-start gap-2 bg-black/20 p-2.5 rounded-xl border border-white/5">
                   <span className="text-emerald-400 font-bold">•</span>
                   <div>
-                    <span className="font-semibold text-white">Private Financial Ledger</span> — Isolated income and expense tracking secured by Supabase RLS policies.
+                    <span className="font-semibold text-white">Private Financial Ledger</span> — Account-isolated income and expense tracking with strict access controls.
                   </div>
                 </div>
               </div>
