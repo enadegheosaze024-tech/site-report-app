@@ -201,9 +201,15 @@ test.describe('Auth & Settings', () => {
   });
 
   test('forgot password confirmation message says check inbox or spam folder', async ({ page }) => {
+    // Mock the recover endpoint
     await page.route('**/auth/v1/recover', async (route) => {
-      await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify({}) });
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({}),
+      });
     });
+
     await navigateToAuthStep(page, 'signin');
     // Trigger a failed sign-in to reveal the "Forgot your password?" link
     await page.locator('input[type="email"]').filter({ visible: true }).fill('reset@example.com');
@@ -213,6 +219,8 @@ test.describe('Auth & Settings', () => {
     await page.getByRole('link', { name: /Forgot your password/i }).filter({ visible: true }).first().click();
     await page.locator('input[type="email"]').filter({ visible: true }).fill('reset@example.com');
     await page.getByRole('button', { name: /Send Reset Link/i }).filter({ visible: true }).first().click();
+
+    // Explicitly wait for the confirmation message, ensuring the route was called and UI updated
     await expect(page.locator('text=If an account exists for that email address, we\'ve sent a password reset link. Please check your inbox or spam folder.').filter({ visible: true })).toBeVisible();
   });
 
