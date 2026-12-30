@@ -79,8 +79,11 @@ export function Settings() {
     try {
       // 1. Delete user's rows from app tables scoped to auth.uid()
       //    (RLS enforces user_id = auth.uid() on each table.)
-      await supabase.from('daily_reports').delete().eq('user_id', user!.id);
-      await supabase.from('ledger_entries').delete().eq('user_id', user!.id);
+      //    Guarded: if there is no authenticated user there is nothing to delete.
+      if (user) {
+        await supabase.from('daily_reports').delete().eq('user_id', user.id);
+        await supabase.from('ledger_entries').delete().eq('user_id', user.id);
+      }
 
       // 2. Call the delete_my_account RPC to delete the auth.users row.
       //    Must be created in the Supabase Dashboard SQL Editor (see note above).

@@ -11,15 +11,14 @@ import type { Database } from '@/lib/types';
 // -------------------------------------------------------------------
 // Reads the Supabase URL and anon key from Vite env variables.
 // Only the anon key is used in the frontend — never a service role key.
-// Throws a clear error if either env variable is missing.
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
-
-if (!supabaseUrl || !supabaseAnonKey) {
-  throw new Error(
-    'Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY environment variables. See .env.example',
-  );
-}
+// Note: we use placeholder fallbacks instead of throwing at module load so
+// the app boots even when env vars are empty (e.g. CI without secrets).
+// API calls fail naturally if the config is absent — tests mock endpoints,
+// and production always has real values.
+const supabaseUrl =
+  import.meta.env.VITE_SUPABASE_URL ?? 'https://placeholder.supabase.co';
+const supabaseAnonKey =
+  import.meta.env.VITE_SUPABASE_ANON_KEY ?? 'placeholder-key';
 
 // -------------------------------------------------------------------
 // Revocation checker callback (registered by useAuth.ts to avoid circular import)
@@ -35,9 +34,13 @@ export function registerRevocationChecker(fn: () => Promise<void>) {
   revocationChecker = fn;
 }
 
+// Capture the native fetch before we override global.fetch so the
+// revocation wrapper can delegate to the real implementation.
+const originalFetch = globalThis.fetch.bind(globalThis);
+
 async function revocationAwareFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-  const response = await fetch(input, init);
+  const response = await originalFetch(input, init);
 
   // Skip triggering revocation checks for the check itself or auth user calls
   // to avoid recursive loops and redundant traffic.

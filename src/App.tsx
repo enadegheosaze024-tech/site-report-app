@@ -22,7 +22,8 @@ import { ResetPassword } from '@/pages/ResetPassword';
 // -------------------------------------------------------------------
 // Simple wrapper to redirect to /login if the user is not authenticated.
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const { user, loading } = useAuth();
+  const user = useAuth((state) => state.user);
+  const loading = useAuth((state) => state.loading);
 
   // Test-only bypass: skip auth when ?test-auth=1 is in the URL or set in sessionStorage.
   // Gated strictly behind import.meta.env.DEV — never active in production builds.
@@ -133,10 +134,8 @@ const router = createBrowserRouter([
 // -------------------------------------------------------------------
 // App initializes the auth listener and provides the router.
 function App() {
-  const { loading, accountStatus } = useAuth((state) => ({
-    loading: state.loading,
-    accountStatus: state.accountStatus,
-  }));
+  const loading = useAuth((state) => state.loading);
+  const accountStatus = useAuth((state) => state.accountStatus);
 
   // Test-only bypass: skip loading wait if ?test-auth=1 is in the URL.
   // Gated strictly behind import.meta.env.DEV — never active in production builds.

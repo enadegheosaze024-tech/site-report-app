@@ -171,6 +171,9 @@ test.describe('Auth & Settings', () => {
         body: JSON.stringify([]),
       });
     });
+    await page.route('**/auth/v1/logout', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({}) });
+    });
     await page.route('**/rest/v1/rpc/delete_my_account', async (route) => {
       await route.fulfill({
         status: 400,
@@ -190,6 +193,9 @@ test.describe('Auth & Settings', () => {
   });
 
   test('Settings delete account success clears local data and redirects to login', async ({ page }) => {
+    await page.route('**/auth/v1/logout', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({}) });
+    });
     await page.route('**/rest/v1/rpc/delete_my_account', async (route) => {
       await route.fulfill({
         status: 200,
