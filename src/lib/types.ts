@@ -144,9 +144,22 @@ export interface DraftWorkEntry extends WorkEntry {
 // Typed Supabase Database interface. All tables live in 'public' with
 // RLS (auth.uid() = user_id). ledger_entries has zero foreign keys to
 // daily-report tables (isolation rule).
+export interface Profile {
+  id: string;
+  role: 'user' | 'admin';
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface Database {
   public: {
     Tables: {
+      profiles: {
+        Row: Profile;
+        Insert: Partial<Profile>;
+        Update: Partial<Profile>;
+      };
       daily_reports: {
         Row: DailyReport;
         Insert: Partial<DailyReport>;

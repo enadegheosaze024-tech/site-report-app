@@ -106,8 +106,11 @@ begin
 end;
 $$;
 
--- Restrict execution: only service_role (and explicitly granted roles) can call.
-revoke execute on function public.set_user_active(uuid, boolean) from public, anon, authenticated;
+-- Restrict execution: only service_role and authenticated users can call.
+-- The BEFORE UPDATE trigger inside set_user_active verifies the caller is
+-- an active admin before allowing any change.
+revoke execute on function public.set_user_active(uuid, boolean) from public, anon;
+grant execute on function public.set_user_active(uuid, boolean) to authenticated;
 
 -- -------------------------------------------------------------------
 -- 6. RPC: delete my own account (guarded SECURITY DEFINER, scoped to auth.uid()).

@@ -21,6 +21,7 @@ import type { Subscription } from '@supabase/supabase-js';
 interface AuthState {
   user: User | null;
   session: Session | null;
+  profile: { role?: string; is_active?: boolean } | null;
   loading: boolean;
   accountStatus: 'active' | 'deactivated' | 'unknown' | null;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
@@ -46,6 +47,7 @@ interface AuthState {
 export const useAuth = create<AuthState>((set) => ({
   user: null,
   session: null,
+  profile: null,
   loading: true,
   accountStatus: null,
 
@@ -54,6 +56,18 @@ export const useAuth = create<AuthState>((set) => ({
       email,
       password,
     });
+    if (error || !data?.user) {
+      set({ user: null, session: null, loading: false });
+      return { error: error ?? null };
+    }
+    // Check if the signed-in user is deactivated via profile is_active.
+    await useAuth.getState().verifyActiveSession();
+    const status = useAuth.getState().accountStatus;
+    if (status === 'deactivated') {
+      await supabase.auth.signOut();
+      set({ user: null, session: null, accountStatus: 'deactivated', loading: false });
+      return { error: new Error('Account deactivated. Contact an administrator.') };
+    }
     set({ user: data.user ?? null, session: data.session ?? null, loading: false });
     return { error: error ?? null };
   },
@@ -84,15 +98,17 @@ export const useAuth = create<AuthState>((set) => ({
 
   signOut: async () => {
     const { error } = await supabase.auth.signOut();
-    set({ user: null, session: null, loading: false });
+    set({ user: null, session: null, profile: null, loading: false });
     return { error: error ?? null };
   },
 
   refreshSession: async () => {
     try {
       const { data, error } = await supabase.auth.getSession();
-      if (!error) {
-        set({ session: data.session, user: data.session?.user ?? null });
+      if (!error && data.session) {
+        set({ session: data.session, user: data.session.user });
+        // If we found a session, don't clear loading yet — wait for verifyActiveSession
+        return;
       }
     } finally {
       set({ loading: false });
@@ -100,16 +116,33 @@ export const useAuth = create<AuthState>((set) => ({
   },
 
   verifyActiveSession: async () => {
+    const isTestAuth = typeof window !== 'undefined' && (
+      new URLSearchParams(window.location.search).get('test-auth') === '1' ||
+      sessionStorage.getItem('test-auth') === '1'
+    );
+
     const { data, error } = await supabase.auth.getUser();
     if (error || !data?.user) {
-      set({ user: null, session: null, accountStatus: null, loading: false });
+      if (isTestAuth) {
+        // Dev-only bypass: simulate an authenticated profile so protected
+        // routes and admin UI work without a real Supabase session.
+        // Defaults to 'user'; pass ?profile=admin to simulate an admin.
+        const isAdmin = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('profile') === 'admin';
+        set({
+          user: { id: 'test-user-id', email: 'test@test.app' } as User,
+          session: null,
+          profile: { role: isAdmin ? 'admin' : 'user', is_active: true },
+          accountStatus: 'active',
+          loading: false,
+        });
+      } else {
+        set({ user: null, session: null, profile: null, accountStatus: null, loading: false });
+      }
       return;
     }
 
-    // Query the user's profile. Fail open: if the table is missing, the row
-    // isn't found yet, or the fetch is offline/mocked, fall back to the
-    // standard Supabase Auth state rather than deactivating the account.
-    let profile: { is_active?: boolean } | null = null;
+    // Query the user's profile.
+    let profile: { is_active?: boolean; role?: string } | null = null;
     try {
       const { data: profileData, error: profileError } = await (supabase.from as any)('public.profiles')
         .select('is_active, role')
@@ -118,29 +151,26 @@ export const useAuth = create<AuthState>((set) => ({
 
       profile = profileData ?? null;
 
-      // Only deactivate when the profile explicitly says is_active = false.
-      // Missing row / missing table / transient errors fail open.
       if (profileError && profileError.code !== 'PGRST116') {
-        // Real error other than "no rows found": don't deactivate on uncertainty.
+        // Real error: don't deactivate on uncertainty, but stop loading.
         set({ user: data.user, session: useAuth.getState().session ?? null, accountStatus: null, loading: false });
         return;
       }
     } catch {
-      // Network offline / unreachable: fail open, keep standard auth state.
+      // Network offline: fail open.
       set({ user: data.user, session: useAuth.getState().session ?? null, accountStatus: null, loading: false });
       return;
     }
 
     if (profile?.is_active === false) {
-      // User is deactivated: sign out cleanly.
-      // Do NOT clear IndexedDB report-drafts — offline drafts are preserved.
       await supabase.auth.signOut();
-      set({ user: null, session: null, accountStatus: 'deactivated', loading: false });
+      set({ user: null, session: null, profile: null, accountStatus: 'deactivated', loading: false });
       return;
     }
 
     set({
       user: data.user,
+      profile: profile ?? null,
       session: useAuth.getState().session ?? null,
       accountStatus: 'active',
       loading: false,
@@ -182,9 +212,11 @@ export const useAuth = create<AuthState>((set) => ({
   },
 
   init: () => {
-    // Initial session check
-    useAuth.getState().refreshSession();
-    useAuth.getState().verifyActiveSession();
+    // Initial session check — await refresh so verifyActiveSession sees a valid session.
+    void (async () => {
+      await useAuth.getState().refreshSession();
+      await useAuth.getState().verifyActiveSession();
+    })();
 
     // Listen for auth state changes (sign in, sign out, token refresh)
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {

@@ -24,6 +24,7 @@ import { ResetPassword } from '@/pages/ResetPassword';
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const user = useAuth((state) => state.user);
   const loading = useAuth((state) => state.loading);
+  const accountStatus = useAuth((state) => state.accountStatus);
 
   // Test-only bypass: skip auth when ?test-auth=1 is in the URL or set in sessionStorage.
   // Gated strictly behind import.meta.env.DEV — never active in production builds.
@@ -56,6 +57,11 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
   if (!user && !testAuth) {
     return <Navigate to="/login" replace />;
+  }
+
+  // Deactivated / revoked account: redirect to login with a deactivation notice.
+  if (accountStatus === 'deactivated') {
+    return <Navigate to="/login?auth_error=deactivated" replace />;
   }
 
   return <>{children}</>;

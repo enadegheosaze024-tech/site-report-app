@@ -50,6 +50,7 @@ export function Login() {
   const [signupSentNotice, setSignupSentNotice] = useState(false);
   const [authErrorBanner, setAuthErrorBanner] = useState(false);
   const [passwordUpdatedBanner, setPasswordUpdatedBanner] = useState(false);
+  const [deactivatedBanner, setDeactivatedBanner] = useState(false);
 
   const getPasswordStrength = (pwd: string) => {
     if (!pwd) return { level: 'none', width: '0%', color: '', label: '' };
@@ -89,6 +90,9 @@ export function Login() {
       setMobileStep('auth');
       setAuthErrorBanner(true);
       window.history.replaceState({}, '', '/login');
+    }
+    if (params.get('auth_error') === 'deactivated') {
+      setDeactivatedBanner(true);
     }
     if (params.get('password_updated') === '1' || sessionStorage.getItem('cedars_password_updated') === '1') {
       setMobileStep('auth');
@@ -182,7 +186,7 @@ export function Login() {
           setSubmitting(false);
         } else {
           setSignupSentNotice(true);
-          setMessage('Account created successfully! Please check your spam folder for confirmation link before signing in.');
+          setMessage('Account created successfully! Please check your inbox or spam folder for the confirmation link before signing in.');
           setMode('signin');
           setSubmitting(false);
         }
@@ -315,6 +319,17 @@ export function Login() {
         </motion.div>
       )}
 
+      {deactivatedBanner && (
+        <motion.div
+          initial={{ opacity: 0, y: -8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.3 }}
+          className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium flex items-center gap-2"
+        >
+          <span>This account has been deactivated by an administrator. Your offline drafts are preserved locally — contact your administrator to reactivate.</span>
+        </motion.div>
+      )}
+
       {signupSentNotice && (
         <motion.div
           initial={{ opacity: 0, y: -8 }}
@@ -323,7 +338,7 @@ export function Login() {
           className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-center gap-2"
         >
           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span>Account created successfully! Please check your spam folder for confirmation link before signing in.</span>
+          <span>Account created successfully! Please check your inbox or spam folder for the confirmation link before signing in.</span>
         </motion.div>
       )}
 

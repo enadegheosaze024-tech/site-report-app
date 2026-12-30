@@ -58,7 +58,7 @@ export function ForgotPassword() {
           setError(errMsg);
         }
       } else {
-        setMessage('If an account exists for that email address, we\'ve sent a password reset link. Please check your spam folder.');
+        setMessage('If an account exists for that email address, we\'ve sent a password reset link. Please check your inbox or spam folder.');
         setCooldown(60);
         setIsRateLimited(false);
       }

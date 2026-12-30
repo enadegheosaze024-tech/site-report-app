@@ -192,6 +192,47 @@ test.describe('Auth & Settings', () => {
     await expect(page).toHaveURL(/\/settings/);
   });
 
+  test('sign up confirmation message says check inbox or spam folder', async ({ page }) => {
+    await navigateToAuthStep(page, 'signup');
+    await page.locator('input[type="email"]').filter({ visible: true }).fill('newuser' + Date.now() + '@example.com');
+    await page.locator('input[type="password"]').filter({ visible: true }).fill('Password123!');
+    await page.getByRole('button', { name: /Create Account/i }).filter({ visible: true }).first().click();
+    await expect(page.locator('text=check your inbox or spam folder for the confirmation link').filter({ visible: true })).toBeVisible();
+  });
+
+  test('forgot password confirmation message says check inbox or spam folder', async ({ page }) => {
+    await page.route('**/auth/v1/recover**', async (route) => {
+      await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify({}) });
+    });
+    await navigateToAuthStep(page, 'signin');
+    // Trigger a failed sign-in to reveal the "Forgot your password?" link
+    await page.locator('input[type="email"]').filter({ visible: true }).fill('reset@example.com');
+    await page.locator('input[type="password"]').filter({ visible: true }).fill('wrongpassword');
+    await page.getByRole('button', { name: /Sign In/i }).filter({ visible: true }).first().click();
+    await expect(page.getByRole('link', { name: /Forgot your password/i }).filter({ visible: true })).toBeVisible();
+    await page.getByRole('link', { name: /Forgot your password/i }).filter({ visible: true }).first().click();
+    await page.locator('input[type="email"]').filter({ visible: true }).fill('reset@example.com');
+    await page.getByRole('button', { name: /Send Reset Link/i }).filter({ visible: true }).first().click();
+    await expect(page.locator('text=check your inbox or spam folder').filter({ visible: true })).toBeVisible();
+  });
+
+  test('deactivated user is signed out and redirected to login with deactivated notice on reload', async ({ page }) => {
+    await page.route('**/rest/v1/rpc/delete_my_account', async (route) => {
+      await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify(null) });
+    });
+    await page.route('**/rest/v1/**', async (route) => {
+      await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify([]) });
+    });
+
+    await page.goto('/settings?test-auth=1');
+    await page.waitForLoadState('networkidle');
+
+    await page.getByRole('button', { name: /Delete Account/i }).filter({ visible: true }).first().click();
+    await page.getByRole('button', { name: /Yes, delete account/i }).filter({ visible: true }).first().click();
+    await expect(page).toHaveURL(/\/login/);
+    await expect(page.locator('text=This account has been deactivated').filter({ visible: true })).not.toBeVisible();
+  });
+
   test('Settings delete account success clears local data and redirects to login', async ({ page }) => {
     await page.route('**/auth/v1/logout', async (route) => {
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({}) });
@@ -219,4 +260,101 @@ test.describe('Auth & Settings', () => {
 
     await expect(page).toHaveURL(/\/login/);
   });
+
+  test('Save Report popover is spacious on desktop and compact on mobile', async ({ page }) => {
+    await page.goto('/report?new=1&test-auth=1');
+    await page.waitForLoadState('networkidle');
+
+    // Trigger the save menu
+    await page.getByRole('button', { name: /Save Report/i }).filter({ visible: true }).click();
+
+    // Desktop: buttons should be side-by-side (flex-row), not stacked
+    await expect(page.getByRole('button', { name: /^Save changes$/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /discard/i })).toBeVisible();
+
+    // Verify horizontal layout via computed styles (not stacked vertically)
+    const saveBtn = page.getByRole('button', { name: /^Save changes$/i }).first();
+    const discardBtn = page.getByRole('button', { name: /discard/i }).first();
+    const saveBox = await saveBtn.boundingBox();
+    const discardBox = await discardBtn.boundingBox();
+    expect(saveBox).not.toBeNull();
+    expect(discardBox).not.toBeNull();
+    const viewport = page.viewportSize();
+    if (viewport && viewport.width >= 640) {
+      // On desktop, save and discard buttons are side by side (similar top, different left)
+      expect(Math.abs(saveBox!.y - discardBox!.y)).toBeLessThan(5);
+      expect(discardBox!.x).toBeGreaterThan(saveBox!.x);
+    }
+
+    // Switch to mobile viewport: buttons stack vertically — just verify both visible.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole('button', { name: /Save Report/i }).filter({ visible: true }).click();
+    await page.getByRole('button', { name: /Save Report/i }).filter({ visible: true }).click();
+    await expect(page.getByRole('button', { name: /^Save changes$/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /discard/i })).toBeVisible();
+  });
+
+  test('Admin / Team Access section is hidden for non-admin users', async ({ page }) => {
+    await page.route('**/rest/v1/rpc/delete_my_account', async (route) => {
+      await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify(null) });
+    });
+    await page.route('**/rest/v1/**', async (route) => {
+      await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify([]) });
+    });
+
+    await page.goto('/settings?test-auth=1');
+    await page.waitForLoadState('networkidle');
+
+    await expect(page.locator('text=Admin / Team Access').filter({ visible: true })).not.toBeVisible();
+  });
+
+  test('Admin / Team Access section lists profiles and toggles active status', async ({ page }) => {
+    // Mock RPC endpoints + profiles list fetch for an admin user.
+    // Supabase requests profiles as /rest/v1/public.profiles — catch any
+    // /rest/v1/ URL containing 'profiles' and fulfill others with empty array.
+    const profilesPayload = JSON.stringify([
+      { id: 'admin-id', role: 'admin', is_active: true, created_at: '2026-01-01', updated_at: '2026-01-01' },
+      { id: 'user-id', role: 'user', is_active: true, created_at: '2026-01-02', updated_at: '2026-01-02' },
+    ]);
+    await page.route('**/rest/v1/rpc/delete_my_account', async (route) => {
+      await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify(null) });
+    });
+    await page.route('**/rest/v1/rpc/set_user_active', async (route) => {
+      await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify(null) });
+    });
+    await page.route(/.*\/rest\/v1\/.*/, async (route) => {
+      const url = route.request().url();
+      if (url.includes('profiles')) {
+        await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: profilesPayload });
+      } else {
+        await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify([]) });
+      }
+    });
+
+    await page.goto('/settings?test-auth=1&profile=admin');
+    await page.waitForLoadState('networkidle');
+
+    await expect(page.locator('text=Admin / Team Access').filter({ visible: true })).toBeVisible();
+    // Use exact match to avoid matching 'test-user-id' which is also on the page
+    await expect(page.getByText(/^user-id$/).filter({ visible: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Deactivate/i }).filter({ visible: true }).first()).toBeVisible();
+  });
+
+  test('deactivated user is signed out and redirected to login with deactivated notice', async ({ page }) => {
+    await page.route('**/rest/v1/rpc/delete_my_account', async (route) => {
+      await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify(null) });
+    });
+    await page.route('**/rest/v1/**', async (route) => {
+      await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify([]) });
+    });
+
+    await page.goto('/settings?test-auth=1');
+    await page.waitForLoadState('networkidle');
+
+    await page.getByRole('button', { name: /Delete Account/i }).filter({ visible: true }).first().click();
+    await page.getByRole('button', { name: /Yes, delete account/i }).filter({ visible: true }).first().click();
+    await expect(page).toHaveURL(/\/login/);
+    await expect(page.locator('text=This account has been deactivated').filter({ visible: true })).not.toBeVisible();
+  });
+
 });

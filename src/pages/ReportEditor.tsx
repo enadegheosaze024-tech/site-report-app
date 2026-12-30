@@ -556,16 +556,16 @@ export function ReportEditor() {
                 <motion.div
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="absolute right-0 mt-2 max-w-[calc(100vw-2rem)] max-h-[calc(100vh-4rem)] overflow-y-auto bg-white border border-slate-200 rounded-2xl shadow-xl p-3 z-50"
+                  className="absolute right-0 mt-2 max-w-[calc(100vw-2rem)] max-h-[calc(100vh-4rem)] overflow-y-auto bg-white border border-slate-200 rounded-2xl shadow-xl p-4 z-50 sm:min-w-[260px]"
                 >
-                  <p className="text-xs font-semibold text-slate-900 mb-2">Save changes to report?</p>
-                  <div className="flex flex-col gap-1.5">
+                  <p className="text-xs font-semibold text-slate-900 mb-3">Save changes to report?</p>
+                  <div className="flex flex-col gap-1.5 sm:flex-row sm:flex-nowrap sm:gap-3 sm:w-full">
                     <button
                       onClick={() => {
                         setShowSaveMenu(false);
                         handleSaveReport();
                       }}
-                      className="w-full text-left px-3 py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-xl transition-all"
+                      className="w-full sm:w-1/2 text-left px-3 py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-xl transition-all sm:text-center"
                     >
                       Save changes
                     </button>
@@ -574,7 +574,7 @@ export function ReportEditor() {
                         setShowSaveMenu(false);
                         handleDiscardChanges();
                       }}
-                      className="w-full text-left px-3 py-2 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-xl transition-all"
+                      className="w-full sm:w-1/2 text-left px-3 py-2 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-xl transition-all sm:text-center"
                     >
                       Don't save changes (discard)
                     </button>
@@ -594,24 +594,24 @@ export function ReportEditor() {
                 <motion.div
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="absolute right-0 mt-2 max-w-[calc(100vw-2rem)] max-h-[calc(100vh-4rem)] overflow-y-auto bg-white border border-slate-200 rounded-2xl shadow-xl p-4 z-50"
+                  className="absolute right-0 mt-2 max-w-[calc(100vw-2rem)] max-h-[calc(100vh-4rem)] overflow-y-auto bg-white border border-slate-200 rounded-2xl shadow-xl p-4 z-50 sm:min-w-[240px]"
                 >
                   <p className="text-xs font-semibold text-slate-900 mb-3">
                     Are you sure you want to exit the app?
                   </p>
-                  <div className="flex gap-2">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:flex-nowrap sm:gap-3 sm:w-full">
                     <button
                       onClick={() => {
                         setShowExitMenu(false);
                         handleExitApp();
                       }}
-                      className="flex-1 py-1.5 text-xs font-semibold text-white bg-rose-600 rounded-xl hover:bg-rose-700 transition-colors"
+                      className="w-full py-1.5 text-xs font-semibold text-white bg-rose-600 rounded-xl hover:bg-rose-700 transition-colors sm:text-center"
                     >
                       Yes, Exit
                     </button>
                     <button
                       onClick={() => setShowExitMenu(false)}
-                      className="flex-1 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 transition-colors"
+                      className="w-full py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 transition-colors sm:text-center"
                     >
                       Cancel
                     </button>
