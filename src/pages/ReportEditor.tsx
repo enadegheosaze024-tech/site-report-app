@@ -376,7 +376,8 @@ export function ReportEditor() {
     }
     setSyncStatus('pending');
     try {
-      const testAuth = typeof window !== 'undefined' && (
+      const isDev = import.meta.env.DEV;
+      const testAuth = isDev && typeof window !== 'undefined' && (
         new URLSearchParams(window.location.search).get('test-auth') === '1' ||
         sessionStorage.getItem('test-auth') === '1'
       );

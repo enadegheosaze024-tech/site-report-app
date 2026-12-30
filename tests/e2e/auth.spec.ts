@@ -201,7 +201,7 @@ test.describe('Auth & Settings', () => {
   });
 
   test('forgot password confirmation message says check inbox or spam folder', async ({ page }) => {
-    await page.route('**/auth/v1/recover**', async (route) => {
+    await page.route('**/auth/v1/recover', async (route) => {
       await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify({}) });
     });
     await navigateToAuthStep(page, 'signin');
@@ -213,7 +213,7 @@ test.describe('Auth & Settings', () => {
     await page.getByRole('link', { name: /Forgot your password/i }).filter({ visible: true }).first().click();
     await page.locator('input[type="email"]').filter({ visible: true }).fill('reset@example.com');
     await page.getByRole('button', { name: /Send Reset Link/i }).filter({ visible: true }).first().click();
-    await expect(page.locator('text=check your inbox or spam folder').filter({ visible: true })).toBeVisible();
+    await expect(page.locator('text=If an account exists for that email address, we\'ve sent a password reset link. Please check your inbox or spam folder.').filter({ visible: true })).toBeVisible();
   });
 
   test('deactivated user is signed out and redirected to login with deactivated notice on reload', async ({ page }) => {
