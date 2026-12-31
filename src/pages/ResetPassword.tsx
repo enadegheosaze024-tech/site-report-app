@@ -277,6 +277,11 @@ export function ResetPassword() {
             >
               {cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend code'}
             </button>
+            {cooldown === 0 && !submitting && (
+              <p className="text-xs text-slate-500 text-center">
+                Didn't receive a code? Click Resend code.
+              </p>
+            )}
             <p className="text-xs text-slate-600 text-center">
               Didn't receive it? Check your spam folder or{' '}
               <button

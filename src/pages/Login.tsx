@@ -481,17 +481,11 @@ export function Login() {
             >
               {resendCooldown > 0 ? `Resend code in ${resendCooldown}s` : 'Resend code'}
             </button>
-            <p className="text-xs text-slate-600 text-center">
-              Didn't receive the code? Check your spam folder or{' '}
-              <button
-                type="button"
-                onClick={() => handleResendVerificationCode(verificationEmail)}
-                disabled={submitting || resendCooldown > 0}
-                className="text-emerald-600 font-semibold hover:text-emerald-700 underline transition-colors disabled:opacity-50"
-              >
-                resend
-              </button>
-            </p>
+            {resendCooldown === 0 && !submitting && (
+              <p className="text-xs text-slate-500 text-center">
+                Didn't receive a code? Click Resend code.
+              </p>
+            )}
             <button
               type="button"
               onClick={() => {

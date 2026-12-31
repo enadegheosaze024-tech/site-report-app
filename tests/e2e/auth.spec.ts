@@ -311,6 +311,14 @@ test.describe('Auth & Settings', () => {
   test('sign up confirmation message says check inbox or spam folder for the 6-digit verification code', async ({
     page,
   }) => {
+    await page.route('**/auth/v1/signup**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ user: { id: 'new-id', email: 'new@example.com' }, session: null }),
+      });
+    });
+
     await navigateToAuthStep(page, 'signup');
     await page
       .locator('input[type="email"]')
@@ -379,6 +387,44 @@ test.describe('Auth & Settings', () => {
     await expect(
       page.locator('text=Invalid verification code').filter({ visible: true })
     ).toBeVisible();
+  });
+
+  test('signup: resend countdown starts at 60s, disables Resend while > 0', async ({ page }) => {
+    await page.route('**/auth/v1/signup**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ user: { id: 'new-id', email: 'new@example.com' }, session: null }),
+      });
+    });
+
+    await navigateToAuthStep(page, 'signup');
+    await page
+      .locator('input[type="email"]')
+      .filter({ visible: true })
+      .fill('countdown@example.com');
+    await page.locator('input[type="password"]').filter({ visible: true }).fill('Password123!');
+    await page
+      .getByRole('button', { name: /Create Account/i })
+      .filter({ visible: true })
+      .first()
+      .click();
+
+    await expect(page.getByRole('group', { name: /6-digit verification code/i })).toBeVisible();
+
+    // Resend button should start disabled at 60s and tick down
+    const resendBtn = page
+      .getByRole('button', { name: /Resend code/i })
+      .filter({ visible: true })
+      .first();
+    await expect(resendBtn).toBeDisabled();
+    await expect(page.getByText(/Resend code in 60s/i).filter({ visible: true })).toBeVisible();
+    await expect(page.getByText(/Resend code in 59s/i).filter({ visible: true })).toBeVisible({
+      timeout: 15000,
+    });
+    await expect(
+      page.locator("text=Didn't receive a code? Click Resend code.").filter({ visible: true })
+    ).not.toBeVisible();
   });
 
   test('forgot password confirmation message says check inbox or spam folder for the 6-digit reset code', async ({
