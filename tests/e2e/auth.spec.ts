@@ -201,8 +201,8 @@ test.describe('Auth & Settings', () => {
   });
 
   test('forgot password confirmation message says check inbox or spam folder', async ({ page }) => {
-    // Mock the recover endpoint
-    await page.route('**/auth/v1/recover', async (route) => {
+    // Register the mock before navigation (catch URLs with query params like ?apikey=...)
+    await page.route('**/auth/v1/recover**', async (route) => {
       await route.fulfill({
         status: 200,
         headers: { 'content-type': 'application/json' },
@@ -215,21 +215,26 @@ test.describe('Auth & Settings', () => {
     await page.locator('input[type="email"]').filter({ visible: true }).fill('reset@example.com');
     await page.locator('input[type="password"]').filter({ visible: true }).fill('wrongpassword');
     await page.getByRole('button', { name: /Sign In/i }).filter({ visible: true }).first().click();
-    await expect(page.getByRole('link', { name: /Forgot your password/i }).filter({ visible: true })).toBeVisible();
-    await page.getByRole('link', { name: /Forgot your password/i }).filter({ visible: true }).first().click();
-    // Wait for the Forgot Password page to mount and framer-motion animation to settle
+
+    const forgotLink = page.getByRole('link', { name: /Forgot your password/i }).filter({ visible: true });
+    await expect(forgotLink).toBeVisible();
+    await forgotLink.click();
+
+    // Wait for the Forgot Password page to mount
     await page.waitForURL('**/forgot-password');
-    await page.waitForLoadState('networkidle');
-    // Wait for the email input to become visible after page-entry animation
-    await expect(page.locator('input[placeholder="engineer@cedars.app"]').filter({ visible: true })).toBeVisible({ timeout: 10000 });
-    await page.locator('input[placeholder="engineer@cedars.app"]').filter({ visible: true }).fill('reset@example.com');
-    await page.waitForTimeout(300);
-    await page.getByRole('button', { name: /Send Reset Link/i }).click();
+    await page.waitForLoadState('domcontentloaded');
 
-    // Brief pause for framer-motion animation to complete
-    await page.waitForTimeout(500);
+    // Wait for the email input to become visible
+    const emailInput = page.locator('input[placeholder="engineer@cedars.app"]').filter({ visible: true });
+    await expect(emailInput).toBeVisible({ timeout: 10000 });
+    await emailInput.fill('reset@example.com');
 
-    // Explicitly wait for the confirmation message
+    // Wait for the Send Reset Link button to be enabled before clicking
+    const sendBtn = page.getByRole('button', { name: /Send Reset Link/i }).filter({ visible: true });
+    await expect(sendBtn).toBeEnabled({ timeout: 10000 });
+    await sendBtn.click();
+
+    // Wait for the confirm message (mock fulfills the recover request)
     try {
       await expect(page.getByText(/If an account exists for that email address/i)).toBeVisible({ timeout: 15000 });
     } catch (e) {
