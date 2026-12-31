@@ -267,4 +267,81 @@ test.describe('Reset Password Flow', () => {
     await page.keyboard.press('ArrowLeft');
     await expect(boxes.nth(1)).toBeFocused();
   });
+
+  async function completeResetOtp(page: any) {
+    await page.route('**/auth/v1/recover**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+    });
+
+    await page.route('**/auth/v1/verify*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+    });
+
+    await page.goto('/reset-password');
+    await page
+      .locator('input[placeholder="engineer@cedars.app"]')
+      .filter({ visible: true })
+      .fill('reset@example.com');
+    await page
+      .getByRole('button', { name: /Send Reset Code/i })
+      .filter({ visible: true })
+      .click();
+
+    await expect(page.getByRole('group', { name: /6-digit verification code/i })).toBeVisible();
+    const boxes = page
+      .getByRole('group', { name: /6-digit verification code/i })
+      .locator('input[inputmode="numeric"]');
+    await expect(boxes).toHaveCount(6);
+    for (let i = 0; i < 6; i++) {
+      await boxes.nth(i).waitFor({ state: 'visible', timeout: 10000 });
+      await boxes.nth(i).fill(String(i + 1));
+    }
+
+    await page
+      .getByRole('button', { name: /Verify Code/i })
+      .filter({ visible: true })
+      .first()
+      .click();
+  }
+
+  test('reset: successful OTP verification stays on new-password form (desktop)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await completeResetOtp(page);
+
+    // Must land on and stay on the new-password form, not bounce back to
+    // email entry or redirect away.
+    await expect(
+      page.getByRole('heading', { name: /Set New Password/i }).filter({ visible: true })
+    ).toBeVisible();
+    await expect(page.locator('input[autoComplete="new-password"]')).toHaveCount(2);
+    await expect(page.getByText(/Please enter your secure new password below./i)).toBeVisible();
+    await expect(page.locator('text=Work Email')).not.toBeVisible();
+    await expect(page.getByRole('heading', { name: /Reset Password/i })).not.toBeVisible();
+  });
+
+  test('reset: successful OTP verification stays on new-password form (mobile)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await completeResetOtp(page);
+
+    // Must land on and stay on the new-password form on mobile too.
+    await expect(
+      page.getByRole('heading', { name: /Set New Password/i }).filter({ visible: true })
+    ).toBeVisible();
+    await expect(page.locator('input[autoComplete="new-password"]')).toHaveCount(2);
+    await expect(page.getByText(/Please enter your secure new password below./i)).toBeVisible();
+    await expect(page.locator('text=Work Email')).not.toBeVisible();
+    await expect(page.getByRole('heading', { name: /Reset Password/i })).not.toBeVisible();
+  });
 });

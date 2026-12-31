@@ -6,6 +6,7 @@ import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/lib/supabase';
 import { formatAuthError } from '@/lib/utils';
+import type { User, Session } from '@supabase/supabase-js';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CheckCircle2, ShieldCheck, Eye, EyeOff } from 'lucide-react';
 import { OtpInput } from '@/components/OtpInput';
@@ -231,7 +232,7 @@ export function Login() {
           }, 600);
         }
       } else {
-        const result: { data: { user: any; session: any } | null; error: any } = await signUp(
+        const result: { data: { user: User | null; session: Session | null } | null; error: Error | null } = await signUp(
           email,
           password
         );
@@ -418,7 +419,7 @@ export function Login() {
           className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium flex items-center gap-2"
         >
           <span>
-            This confirmation link is invalid or has expired. Please request a new one or sign in.
+            This verification code is invalid or has expired. Please request a new one or sign in.
           </span>
         </motion.div>
       )}
@@ -477,7 +478,7 @@ export function Login() {
               type="button"
               disabled={submitting || resendCooldown > 0}
               onClick={() => handleResendVerificationCode(verificationEmail)}
-              className="w-full px-4 py-2 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 transition-all text-sm disabled:opacity-50"
+              className="w-full px-4 py-2 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 transition-all disabled:opacity-50"
             >
               {resendCooldown > 0 ? `Resend code in ${resendCooldown}s` : 'Resend code'}
             </button>

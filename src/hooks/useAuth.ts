@@ -25,12 +25,21 @@ interface AuthState {
   loading: boolean;
   accountStatus: 'active' | 'deactivated' | 'unknown' | null;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
-  signUp: (email: string, password: string) => Promise<{ data: { user: User | null; session: Session | null } | null; error: Error | null }>;
+  signUp: (
+    email: string,
+    password: string
+  ) => Promise<{
+    data: { user: User | null; session: Session | null } | null;
+    error: Error | null;
+  }>;
   signOut: () => Promise<{ error: Error | null }>;
   refreshSession: () => Promise<void>;
   init: () => Subscription;
   verifyActiveSession: () => Promise<void>;
-  resetPassword: (email: string, options?: { redirectTo?: string }) => Promise<{ error: Error | null }>;
+  resetPassword: (
+    email: string,
+    options?: { redirectTo?: string }
+  ) => Promise<{ error: Error | null }>;
   updatePassword: (password: string) => Promise<{ error: Error | null }>;
   updateEmail: (email: string) => Promise<{ error: Error | null }>;
   reauthenticate: (email: string, password: string) => Promise<{ error: Error | null }>;
@@ -116,10 +125,10 @@ export const useAuth = create<AuthState>((set) => ({
   },
 
   verifyActiveSession: async () => {
-    const isTestAuth = typeof window !== 'undefined' && (
-      new URLSearchParams(window.location.search).get('test-auth') === '1' ||
-      sessionStorage.getItem('test-auth') === '1'
-    );
+    const isTestAuth =
+      typeof window !== 'undefined' &&
+      (new URLSearchParams(window.location.search).get('test-auth') === '1' ||
+        sessionStorage.getItem('test-auth') === '1');
 
     const { data, error } = await supabase.auth.getUser();
     if (error || !data?.user) {
@@ -127,7 +136,9 @@ export const useAuth = create<AuthState>((set) => ({
         // Dev-only bypass: simulate an authenticated profile so protected
         // routes and admin UI work without a real Supabase session.
         // Defaults to 'user'; pass ?profile=admin to simulate an admin.
-        const isAdmin = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('profile') === 'admin';
+        const isAdmin =
+          typeof window !== 'undefined' &&
+          new URLSearchParams(window.location.search).get('profile') === 'admin';
         set({
           user: { id: 'test-user-id', email: 'test@test.app' } as User,
           session: null,
@@ -153,18 +164,34 @@ export const useAuth = create<AuthState>((set) => ({
 
       if (profileError && profileError.code !== 'PGRST116') {
         // Real error: don't deactivate on uncertainty, but stop loading.
-        set({ user: data.user, session: useAuth.getState().session ?? null, accountStatus: null, loading: false });
+        set({
+          user: data.user,
+          session: useAuth.getState().session ?? null,
+          accountStatus: null,
+          loading: false,
+        });
         return;
       }
     } catch {
       // Network offline: fail open.
-      set({ user: data.user, session: useAuth.getState().session ?? null, accountStatus: null, loading: false });
+      set({
+        user: data.user,
+        session: useAuth.getState().session ?? null,
+        accountStatus: null,
+        loading: false,
+      });
       return;
     }
 
     if (profile?.is_active === false) {
       await supabase.auth.signOut();
-      set({ user: null, session: null, profile: null, accountStatus: 'deactivated', loading: false });
+      set({
+        user: null,
+        session: null,
+        profile: null,
+        accountStatus: 'deactivated',
+        loading: false,
+      });
       return;
     }
 
@@ -219,8 +246,15 @@ export const useAuth = create<AuthState>((set) => ({
     })();
 
     // Listen for auth state changes (sign in, sign out, token refresh)
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === 'PASSWORD_RECOVERY') {
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      // PASSWORD_RECOVERY fires when recovery is initiated (resetPasswordForEmail)
+      // and when a recovery OTP is verified (verifyOtp type:'recovery'). Only
+      // navigate to /reset-password when we're not already mid-recovery on that
+      // page — otherwise a successful recovery OTP verification would bounce the
+      // user back to the email-entry step and wipe the new-password form.
+      if (event === 'PASSWORD_RECOVERY' && window.location.pathname !== '/reset-password') {
         window.location.href = '/reset-password';
       }
       set({ session, user: session?.user ?? null, loading: false });

@@ -141,7 +141,7 @@ test.describe('Auth & Settings', () => {
     await page.goto('/login#error=access_denied&error_code=otp_expired');
     await expect(
       page
-        .locator('text=This confirmation link is invalid or has expired')
+        .locator('text=This verification code is invalid or has expired')
         .filter({ visible: true })
     ).toBeVisible();
     await expect(
@@ -306,6 +306,138 @@ test.describe('Auth & Settings', () => {
       page.locator('text=Could not delete account. Please try again.').filter({ visible: true })
     ).toBeVisible();
     await expect(page).toHaveURL(/\/settings/);
+  });
+
+  test('Settings: Change Password streamlined on authenticated session', async ({ page }) => {
+    // Re-auth (current password) then updateUser({ password }) on the same
+    // authenticated session — no OTP involved.
+    await page.route(/auth\/v1\/token\?grant_type=password/, async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          access_token: 'mock-access-token',
+          refresh_token: 'mock-refresh-token',
+          expires_at: Math.floor(Date.now() / 1000) + 3600,
+          expires_in: 3600,
+          token_type: 'bearer',
+          user: { id: 'test-user-id', email: 'test@test.app' },
+        }),
+      });
+    });
+    await page.route('**/auth/v1/user', async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ user: { id: 'test-user-id' } }),
+      });
+    });
+
+    await page.goto('/settings?test-auth=1');
+    await page.waitForLoadState('networkidle');
+
+    await page
+      .getByRole('button', { name: /Change Password/i })
+      .filter({ visible: true })
+      .first()
+      .click();
+
+    await page
+      .locator('input[autoComplete="current-password"]')
+      .filter({ visible: true })
+      .fill('CurrentPass1!');
+    await page
+      .locator('input[autoComplete="new-password"]')
+      .filter({ visible: true })
+      .nth(0)
+      .fill('NewPass123!');
+    await page
+      .locator('input[autoComplete="new-password"]')
+      .filter({ visible: true })
+      .nth(1)
+      .fill('NewPass123!');
+    await page
+      .getByRole('button', { name: /Update Password/i })
+      .filter({ visible: true })
+      .first()
+      .click();
+
+    await expect(
+      page.locator('text=Password changed successfully.').filter({ visible: true })
+    ).toBeVisible();
+  });
+
+  test('Settings: Change Email uses verification-code copy, not confirmation link', async ({
+    page,
+  }) => {
+    // Register auth mocks before navigation so Supabase's init() (which reads
+    // localStorage session and calls getUser) is handled by mocks, not live
+    // backend calls. No service role key — only mock routes + localStorage.
+    await page.route(/auth\/v1\/token\?grant_type=password/, async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          access_token: 'mock-access-token',
+          refresh_token: 'mock-refresh-token',
+          expires_at: Math.floor(Date.now() / 1000) + 3600,
+          expires_in: 3600,
+          token_type: 'bearer',
+          user: { id: 'test-user-id', email: 'test@test.app' },
+        }),
+      });
+    });
+    await page.route('**/auth/v1/user', async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ user: { id: 'test-user-id', email: 'new@example.com' } }),
+      });
+    });
+
+    await page.goto('/settings?test-auth=1');
+    await page.waitForLoadState('networkidle');
+
+    // Supabase reads the auth session from localStorage (key:
+    // sb-<project>-auth-token). Pre-set a valid session so
+    // supabase.auth.updateUser() succeeds without a real /token round-trip.
+    await page.evaluate(() => {
+      const session = {
+        access_token: 'mock-access-token',
+        refresh_token: 'mock-refresh-token',
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        user: { id: 'test-user-id', email: 'test@test.app' },
+      };
+      localStorage.setItem('sb-kiuywighvtwzwthmdxxh-auth-token', JSON.stringify(session));
+      localStorage.setItem(
+        'sb-kiuywighvtwzwthmdxxh-auth-token-user',
+        JSON.stringify({ user: session.user }),
+      );
+    });
+
+    await page
+      .getByRole('button', { name: /Change Email/i })
+      .filter({ visible: true })
+      .first()
+      .click();
+
+    await page
+      .locator('input[type="email"]')
+      .filter({ visible: true })
+      .fill('new@example.com');
+    await page
+      .getByRole('button', { name: /Send Verification/i })
+      .filter({ visible: true })
+      .first()
+      .click();
+
+    // Uses verification-code / inbox-or-spam copy, never "confirmation link".
+    await expect(
+      page.getByText(/check your inbox or spam folder for the code/i).filter({ visible: true })
+    ).toBeVisible({ timeout: 10000 });
+    await expect(
+      page.getByText(/confirmation link|magic link|reset link/i).filter({ visible: true })
+    ).toHaveCount(0);
   });
 
   test('sign up confirmation message says check inbox or spam folder for the 6-digit verification code', async ({

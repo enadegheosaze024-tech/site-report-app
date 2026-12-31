@@ -257,7 +257,9 @@ export function Settings() {
     const { error: err } = await updateEmail(changeEmailInput);
     if (err) setError(formatAuthError(err));
     else {
-      setMessage(`Verification email sent to ${changeEmailInput}. Please check your inbox.`);
+      setMessage(
+        `Verification code sent to ${changeEmailInput}. Please check your inbox or spam folder for the code.`
+      );
       setChangeEmailInput('');
       setShowChangeEmail(false);
     }
