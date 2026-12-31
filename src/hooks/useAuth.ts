@@ -144,7 +144,7 @@ export const useAuth = create<AuthState>((set) => ({
     // Query the user's profile.
     let profile: { is_active?: boolean; role?: string } | null = null;
     try {
-      const { data: profileData, error: profileError } = await (supabase.from as any)('public.profiles')
+      const { data: profileData, error: profileError } = await (supabase.from as any)('profiles')
         .select('is_active, role')
         .eq('id', data.user.id)
         .maybeSingle();
