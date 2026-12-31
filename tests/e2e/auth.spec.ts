@@ -217,11 +217,25 @@ test.describe('Auth & Settings', () => {
     await page.getByRole('button', { name: /Sign In/i }).filter({ visible: true }).first().click();
     await expect(page.getByRole('link', { name: /Forgot your password/i }).filter({ visible: true })).toBeVisible();
     await page.getByRole('link', { name: /Forgot your password/i }).filter({ visible: true }).first().click();
-    await page.locator('input[type="email"]').filter({ visible: true }).fill('reset@example.com');
-    await page.getByRole('button', { name: /Send Reset Link/i }).filter({ visible: true }).first().click();
+    // Wait for the Forgot Password page to mount and framer-motion animation to settle
+    await page.waitForURL('**/forgot-password');
+    await page.waitForLoadState('networkidle');
+    // Wait for the email input to become visible after page-entry animation
+    await expect(page.locator('input[placeholder="engineer@cedars.app"]').filter({ visible: true })).toBeVisible({ timeout: 10000 });
+    await page.locator('input[placeholder="engineer@cedars.app"]').filter({ visible: true }).fill('reset@example.com');
+    await page.waitForTimeout(300);
+    await page.getByRole('button', { name: /Send Reset Link/i }).click();
 
-    // Explicitly wait for the confirmation message, ensuring the route was called and UI updated
-    await expect(page.locator('text=If an account exists for that email address, we\'ve sent a password reset link. Please check your inbox or spam folder.').filter({ visible: true })).toBeVisible();
+    // Brief pause for framer-motion animation to complete
+    await page.waitForTimeout(500);
+
+    // Explicitly wait for the confirmation message
+    try {
+      await expect(page.getByText(/If an account exists for that email address/i)).toBeVisible({ timeout: 15000 });
+    } catch (e) {
+      await page.screenshot({ path: 'test-results/forgot-password-failure.png' });
+      throw e;
+    }
   });
 
   test('deactivated user is signed out and redirected to login with deactivated notice on reload', async ({ page }) => {

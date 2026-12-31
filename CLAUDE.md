@@ -19,6 +19,7 @@ pnpm exec tsc --noEmit          # TypeScript strict check (zero errors)
 pnpm exec playwright test       # All E2E tests pass
 ```
 If either fails, the milestone is **not complete**. Fix first.
+Always use explicit mock routes for network-dependent tests in `tests/e2e/` to avoid dependency on external auth/API services.
 
 ## UI / Data Rules (Non-Negotiable)
 1. **No presets/pre-seeds** — no materials, equipment, units, categories baked in. User creates everything. `supabase/seed.sql` stays empty. Optional reuse of previously entered values via autocomplete pulls only from the authenticated user's own entries.
