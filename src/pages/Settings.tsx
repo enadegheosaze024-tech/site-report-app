@@ -64,6 +64,11 @@ export function Settings() {
   const [profilesLoading, setProfilesLoading] = useState(false);
   const [profilesError, setProfilesError] = useState<string | null>(null);
   const [toggling, setToggling] = useState<string | null>(null);
+  const [deletingUser, setDeletingUser] = useState<string | null>(null);
+  const [showDeleteUserModal, setShowDeleteUserModal] = useState(false);
+  const [deleteUserTarget, setDeleteUserTarget] = useState<Profile | null>(null);
+  const [deleteUserError, setDeleteUserError] = useState<string | null>(null);
+  const isAdmin = profile?.role === 'admin';
 
   useEffect(() => {
     fetchProfiles();
@@ -119,6 +124,40 @@ export function Settings() {
       console.error('set_user_active failed:', err);
     } finally {
       setToggling(null);
+    }
+  };
+
+  const handleDeleteUser = async (profileId: string) => {
+    const target = profiles.find((p) => p.id === profileId);
+    setDeleteUserTarget(target ?? null);
+    setDeleteUserError(null);
+    setShowDeleteUserModal(true);
+  };
+
+  const handleConfirmDeleteUser = async () => {
+    if (!deleteUserTarget) {
+      setShowDeleteUserModal(false);
+      return;
+    }
+    setDeletingUser(deleteUserTarget.id);
+    setDeleteUserError(null);
+    try {
+      const { error } = await (supabase.rpc as any)('admin_delete_user', {
+        target_user_id: deleteUserTarget.id,
+      });
+      if (error) throw error;
+      setProfiles((prev) => prev.filter((p) => p.id !== deleteUserTarget.id));
+      setShowDeleteUserModal(false);
+      setDeleteUserTarget(null);
+    } catch (err: unknown) {
+      const supabaseErr = err as { message?: string; code?: string; details?: string };
+      const detail = supabaseErr.message
+        ? ` (${supabaseErr.code ? supabaseErr.code + ': ' : ''}${supabaseErr.message}${supabaseErr.details ? ' — ' + supabaseErr.details : ''})`
+        : '';
+      setDeleteUserError(`Failed to delete user.${detail}`);
+      console.error('admin_delete_user failed:', err);
+    } finally {
+      setDeletingUser(null);
     }
   };
 
@@ -257,7 +296,9 @@ export function Settings() {
             {user && (
               <div className="space-y-1.5 text-sm">
                 <p className="text-slate-800"><strong>Email:</strong> {user.email}</p>
-                <p className="text-slate-800"><strong>User ID:</strong> <span className="font-mono text-xs">{user.id}</span></p>
+                {isAdmin && (
+                  <p className="text-slate-800"><strong>User ID:</strong> <span className="font-mono text-xs">{user.id}</span></p>
+                )}
               </div>
             )}
           </div>
@@ -464,24 +505,28 @@ export function Settings() {
                 ) : (
                   <div className="space-y-2">
                     {profiles.map((p) => (
-                      <div
-                        key={p.id}
-                        className="flex items-center justify-between px-3 py-2 bg-white rounded-xl border border-slate-200"
-                      >
-                        <div className="flex items-center gap-3 flex-1 min-w-0">
+                      <div key={p.id} className="px-3 py-2 bg-white rounded-xl border border-slate-200">
+                        <div className="flex flex-col items-start gap-1 flex-1 min-w-0">
                           {p.email ? (
-                            <div className="text-sm font-semibold text-slate-900 truncate">{p.email}</div>
+                            <div className="text-sm font-semibold text-slate-900">{p.email}</div>
                           ) : null}
-                          <div className="text-xs text-slate-500 truncate">
-                            ID: <span>{p.id}</span> &bull; Role: {p.role} &bull;
-                            {p.is_active ? 'Active' : 'Inactive'}
+                          <div className="flex items-center gap-3 text-xs text-slate-500 flex-wrap">
+                            <span>ID: <span className="font-mono truncate">{p.id}</span></span> &bull;
+                            <span>Role: {p.role}</span> &bull;
+                            <span>
+                              {p.email_confirmed_at === null ? 'Unverified' : p.is_active ? 'Active' : 'Inactive'}
+                            </span>
                           </div>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
                           <span className={`text-xs font-semibold px-2 py-1 rounded-full ${
-                            p.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'
+                            p.email_confirmed_at === null
+                              ? 'bg-amber-100 text-amber-700'
+                              : p.is_active
+                                ? 'bg-emerald-100 text-emerald-700'
+                                : 'bg-rose-100 text-rose-700'
                           }`}>
-                            {p.is_active ? 'Active' : 'Inactive'}
+                            {p.email_confirmed_at === null ? 'Unverified' : p.is_active ? 'Active' : 'Inactive'}
                           </span>
                           <button
                             type="button"
@@ -497,6 +542,22 @@ export function Settings() {
                             title={p.id === user?.id ? 'Cannot deactivate yourself' : undefined}
                           >
                             {toggling === p.id ? 'Updating…' : p.is_active ? 'Deactivate' : 'Activate'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deletingUser === p.id || p.id === user?.id}
+                            onClick={() => handleDeleteUser(p.id)}
+                            className={`text-xs font-semibold rounded-xl px-3 py-1.5 transition-colors ${
+                              deletingUser === p.id
+                                ? 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                                : p.id === user?.id
+                                ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                                : 'bg-white border border-rose-200 text-rose-700 hover:bg-rose-50'
+                            }`}
+                            title={p.id === user?.id ? 'Cannot delete yourself' : undefined}
+                            aria-label={`Delete ${p.email || p.id}`}
+                          >
+                            {deletingUser === p.id ? 'Deleting…' : 'Delete'}
                           </button>
                         </div>
                       </div>
@@ -577,6 +638,60 @@ export function Settings() {
                   type="button"
                   disabled={deletingAccount}
                   onClick={() => setShowDeleteModal(false)}
+                  className="flex-1 py-2.5 bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 rounded-xl text-xs font-semibold transition-all"
+                >
+                  No, cancel
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Delete User Confirmation Modal */}
+      <AnimatePresence>
+        {showDeleteUserModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-6 space-y-4"
+            >
+              <div className="flex items-center gap-3">
+                <div className="p-3 rounded-xl bg-rose-100 text-rose-600">
+                  <AlertTriangle className="w-6 h-6" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">Delete User?</h3>
+                  <p className="text-xs text-slate-500">This action cannot be undone.</p>
+                </div>
+              </div>
+              <p className="text-sm text-slate-600">
+                Are you sure you want to delete <strong>{deleteUserTarget?.email || 'this user'}</strong>?
+              </p>
+              {deleteUserError && (
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.95 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"
+                >
+                  {deleteUserError}
+                </motion.div>
+              )}
+              <div className="flex gap-3 pt-2">
+                <button
+                  type="button"
+                  disabled={deletingUser === deleteUserTarget?.id}
+                  onClick={handleConfirmDeleteUser}
+                  className="flex-1 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-all disabled:opacity-50"
+                >
+                  {deletingUser === deleteUserTarget?.id ? 'Deleting...' : 'Yes, delete user'}
+                </button>
+                <button
+                  type="button"
+                  disabled={deletingUser === deleteUserTarget?.id}
+                  onClick={() => setShowDeleteUserModal(false)}
                   className="flex-1 py-2.5 bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 rounded-xl text-xs font-semibold transition-all"
                 >
                   No, cancel
