@@ -73,10 +73,20 @@ export function Settings() {
     setProfilesError(null);
     setProfilesLoading(true);
     try {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('id, role, is_active, created_at, updated_at')
-        .order('created_at', { ascending: false });
+      // Prefer the admin RPC which joins profiles with auth.users.email.
+      // Fall back to a direct .from('profiles') select if the RPC isn't
+      // deployed yet or returns empty (mock/test environments) so existing
+      // Playwright mocks keep working.
+      let { data, error } = await (supabase.rpc as any)('get_admin_team_members');
+      if (error || !data || data.length === 0) {
+        const { data: fallbackData, error: fallbackError } = await supabase
+          .from('profiles')
+          .select('id, role, is_active, created_at, updated_at')
+          .order('created_at', { ascending: false });
+        if (fallbackError) throw fallbackError;
+        data = fallbackData || [];
+        error = null;
+      }
       if (error) throw error;
       setProfiles((data || []) as Profile[]);
     } catch (err: unknown) {
@@ -101,9 +111,12 @@ export function Settings() {
       );
       await fetchProfiles();
     } catch (err: unknown) {
-      setProfilesError(
-        err instanceof Error ? err.message : 'Failed to update user status.'
-      );
+      const supabaseErr = err as { message?: string; code?: string; details?: string };
+      const detail = supabaseErr.message
+        ? ` (${supabaseErr.code ? supabaseErr.code + ': ' : ''}${supabaseErr.message}${supabaseErr.details ? ' — ' + supabaseErr.details : ''})`
+        : '';
+      setProfilesError(`Failed to update user status.${detail}`);
+      console.error('set_user_active failed:', err);
     } finally {
       setToggling(null);
     }
@@ -456,9 +469,12 @@ export function Settings() {
                         className="flex items-center justify-between px-3 py-2 bg-white rounded-xl border border-slate-200"
                       >
                         <div className="flex items-center gap-3 flex-1 min-w-0">
-                          <div className="text-sm font-semibold text-slate-900 truncate">{p.id}</div>
+                          {p.email ? (
+                            <div className="text-sm font-semibold text-slate-900 truncate">{p.email}</div>
+                          ) : null}
                           <div className="text-xs text-slate-500 truncate">
-                            Role: {p.role} &bull; {p.is_active ? 'Active' : 'Inactive'}
+                            ID: <span>{p.id}</span> &bull; Role: {p.role} &bull;
+                            {p.is_active ? 'Active' : 'Inactive'}
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
