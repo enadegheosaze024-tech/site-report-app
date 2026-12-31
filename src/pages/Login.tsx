@@ -4,9 +4,11 @@
 import { useState, useEffect } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
+import { supabase } from '@/lib/supabase';
 import { formatAuthError } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CheckCircle2, ShieldCheck, Eye, EyeOff } from 'lucide-react';
+import { OtpInput } from '@/components/OtpInput';
 
 // -------------------------------------------------------------------
 // Component: Login
@@ -19,24 +21,22 @@ export function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [mode, setMode] = useState<'signin' | 'signup'>(
-    location.pathname === '/signup' || location.search.includes('mode=signup')
-      ? 'signup'
-      : 'signin'
+  const [mode, setMode] = useState<'signin' | 'signup' | 'verify_signup'>(
+    location.pathname === '/signup' || location.search.includes('mode=signup') ? 'signup' : 'signin'
   );
 
   // Mobile 2-step flow state (< 1024px): 'welcome' | 'auth'
   const [mobileStep, setMobileStep] = useState<'welcome' | 'auth'>(
     location.pathname === '/signup' ||
-    location.search.includes('mode=signup') ||
-    location.search.includes('type=recovery') ||
-    location.search.includes('confirmed=1') ||
-    location.search.includes('auth_error=1') ||
-    location.search.includes('auth_error') ||
-    location.search.includes('password_updated=1') ||
-    location.hash.includes('type=recovery') ||
-    location.hash.includes('recovery') ||
-    location.hash.includes('error=')
+      location.search.includes('mode=signup') ||
+      location.search.includes('type=recovery') ||
+      location.search.includes('confirmed=1') ||
+      location.search.includes('auth_error=1') ||
+      location.search.includes('auth_error') ||
+      location.search.includes('password_updated=1') ||
+      location.hash.includes('type=recovery') ||
+      location.hash.includes('recovery') ||
+      location.hash.includes('error=')
       ? 'auth'
       : 'welcome'
   );
@@ -51,6 +51,9 @@ export function Login() {
   const [authErrorBanner, setAuthErrorBanner] = useState(false);
   const [passwordUpdatedBanner, setPasswordUpdatedBanner] = useState(false);
   const [deactivatedBanner, setDeactivatedBanner] = useState(false);
+  const [verificationEmail, setVerificationEmail] = useState('');
+  const [otp, setOtp] = useState('');
+  const [resendCooldown, setResendCooldown] = useState(0);
 
   const getPasswordStrength = (pwd: string) => {
     if (!pwd) return { level: 'none', width: '0%', color: '', label: '' };
@@ -73,14 +76,81 @@ export function Login() {
 
   const strength = getPasswordStrength(password);
 
+  // Resend verification code cooldown (reuse existing resend/countdown logic).
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setResendCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [resendCooldown]);
+
+  const handleResendVerificationCode = async (emailValue: string) => {
+    setError('');
+    try {
+      const { error: err } = await supabase.auth.resend({
+        type: 'signup',
+        email: emailValue,
+      });
+      if (err) {
+        setError(formatAuthError(err));
+        return;
+      }
+      setResendCooldown(60);
+      setMessage('A new verification code has been sent to your email.');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to resend verification code.');
+    }
+  };
+
+  const handleVerifySignup = async () => {
+    setError('');
+    setMessage('');
+    if (!verificationEmail) {
+      setError('Email is missing. Please sign up again.');
+      return;
+    }
+    if (!otp || otp.length !== 6) {
+      setError('Please enter the 6-digit verification code.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const { error: err } = await supabase.auth.verifyOtp({
+        email: verificationEmail,
+        token: otp,
+        type: 'signup',
+      });
+      if (err) {
+        setError(formatAuthError(err));
+        setSubmitting(false);
+        return;
+      }
+      setMessage('Email verified successfully! You can now sign in.');
+      setMode('signin');
+      setOtp('');
+      setSubmitting(false);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Verification failed.');
+      setSubmitting(false);
+    }
+  };
+
   useEffect(() => {
     const params = new URLSearchParams(location.search);
-    if (params.get('type') === 'recovery' || location.hash.includes('type=recovery') || location.hash.includes('recovery')) {
+    if (
+      params.get('type') === 'recovery' ||
+      location.hash.includes('type=recovery') ||
+      location.hash.includes('recovery')
+    ) {
       setMobileStep('auth');
       navigate('/reset-password', { replace: true });
       return;
     }
-    if (params.get('confirmed') === '1' || sessionStorage.getItem('cedars_email_confirmed') === '1') {
+    if (
+      params.get('confirmed') === '1' ||
+      sessionStorage.getItem('cedars_email_confirmed') === '1'
+    ) {
       setMobileStep('auth');
       setConfirmedBanner(true);
       sessionStorage.removeItem('cedars_email_confirmed');
@@ -94,7 +164,10 @@ export function Login() {
     if (params.get('auth_error') === 'deactivated') {
       setDeactivatedBanner(true);
     }
-    if (params.get('password_updated') === '1' || sessionStorage.getItem('cedars_password_updated') === '1') {
+    if (
+      params.get('password_updated') === '1' ||
+      sessionStorage.getItem('cedars_password_updated') === '1'
+    ) {
       setMobileStep('auth');
       setPasswordUpdatedBanner(true);
       sessionStorage.removeItem('cedars_password_updated');
@@ -158,7 +231,10 @@ export function Login() {
           }, 600);
         }
       } else {
-        const result: { data: { user: any; session: any } | null; error: any } = await signUp(email, password);
+        const result: { data: { user: any; session: any } | null; error: any } = await signUp(
+          email,
+          password
+        );
         const err = result.error;
         const data = result.data;
         const identities = data?.user?.identities;
@@ -167,15 +243,12 @@ export function Login() {
         const isExplicitDuplicate =
           Boolean(err) &&
           (errMessage.includes('already registered') ||
-           errMessage.includes('already exists') ||
-           errMessage.includes('user_already_exists') ||
-           errMessage.includes('user already registered'));
+            errMessage.includes('already exists') ||
+            errMessage.includes('user_already_exists') ||
+            errMessage.includes('user already registered'));
 
         const isSilentDuplicate =
-          !err &&
-          data?.user &&
-          Array.isArray(identities) &&
-          identities.length === 0;
+          !err && data?.user && Array.isArray(identities) && identities.length === 0;
 
         if (isExplicitDuplicate) {
           setError('An account with this email already exists. Please sign in instead.');
@@ -193,15 +266,24 @@ export function Login() {
           setError(formatAuthError(err));
           setSubmitting(false);
         } else {
-          setSignupSentNotice(true);
-          setMessage('Account created successfully! Please check your inbox or spam folder for the confirmation link before signing in.');
-          setMode('signin');
+          setMode('verify_signup');
+          setVerificationEmail(email);
+          setOtp('');
+          setResendCooldown(60);
+          setMessage(
+            'Account created successfully! Please check your inbox or spam folder for the 6-digit verification code and enter it below.'
+          );
           setSubmitting(false);
         }
       }
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
-      if (errMsg.includes('already registered') || errMsg.includes('already exists') || errMsg.includes('user_already_exists') || errMsg.includes('user already registered')) {
+      if (
+        errMsg.includes('already registered') ||
+        errMsg.includes('already exists') ||
+        errMsg.includes('user_already_exists') ||
+        errMsg.includes('user already registered')
+      ) {
         setError('An account with this email already exists. Please sign in instead.');
       } else {
         setError(formatAuthError(err));
@@ -221,7 +303,8 @@ export function Login() {
           Smart Construction Management & Ledger
         </p>
         <p className="text-slate-300 text-sm sm:text-base leading-relaxed">
-          Professional daily site reporting, clean layouts, safe totals, and private financial tracking built for modern engineering teams.
+          Professional daily site reporting, clean layouts, safe totals, and private financial
+          tracking built for modern engineering teams.
         </p>
       </div>
 
@@ -233,19 +316,22 @@ export function Login() {
           <div className="flex items-start gap-2 bg-black/20 p-2.5 rounded-xl border border-white/5">
             <span className="text-emerald-400 font-bold">•</span>
             <div>
-              <span className="font-semibold text-white">Offline-First Drafts</span> — Work seamlessly without signal; edits sync automatically upon reconnection.
+              <span className="font-semibold text-white">Offline-First Drafts</span> — Work
+              seamlessly without signal; edits sync automatically upon reconnection.
             </div>
           </div>
           <div className="flex items-start gap-2 bg-black/20 p-2.5 rounded-xl border border-white/5">
             <span className="text-emerald-400 font-bold">•</span>
             <div>
-              <span className="font-semibold text-white">Structured PDF & CSV Reports</span> — Clean layouts with safe totals, weather tracking, and engineer sign-off.
+              <span className="font-semibold text-white">Structured PDF & CSV Reports</span> — Clean
+              layouts with safe totals, weather tracking, and engineer sign-off.
             </div>
           </div>
           <div className="flex items-start gap-2 bg-black/20 p-2.5 rounded-xl border border-white/5">
             <span className="text-emerald-400 font-bold">•</span>
             <div>
-              <span className="font-semibold text-white">Private Financial Ledger</span> — Account-isolated income and expense tracking with strict access controls.
+              <span className="font-semibold text-white">Private Financial Ledger</span> —
+              Account-isolated income and expense tracking with strict access controls.
             </div>
           </div>
         </div>
@@ -253,7 +339,9 @@ export function Login() {
 
       <div className="relative z-10 text-xs text-slate-400 flex items-center justify-between flex-wrap gap-2 pt-2">
         <span>© 2026 Cedars Integrated Engineering.</span>
-        <span className="flex items-center gap-1 text-emerald-400"><ShieldCheck className="w-4 h-4" /> Zero-Trust Offline PWA</span>
+        <span className="flex items-center gap-1 text-emerald-400">
+          <ShieldCheck className="w-4 h-4" /> Zero-Trust Offline PWA
+        </span>
       </div>
     </>
   );
@@ -283,12 +371,18 @@ export function Login() {
           Cedars Portal
         </span>
         <h1 className="text-2xl font-bold text-slate-900 mt-1">
-          {mode === 'signin' ? 'Sign In' : 'Create Account'}
+          {mode === 'verify_signup'
+            ? 'Enter Verification Code'
+            : mode === 'signin'
+              ? 'Sign In'
+              : 'Create Account'}
         </h1>
         <p className="text-sm text-slate-600 mt-1">
           {mode === 'signin'
             ? 'Sign in to access your daily site reports and ledger'
-            : 'Enter your credentials to set up your secure workspace'}
+            : mode === 'verify_signup'
+              ? 'A 6-digit verification code was sent to ' + verificationEmail
+              : 'Enter your credentials to set up your secure workspace'}
         </p>
       </div>
 
@@ -323,7 +417,9 @@ export function Login() {
           transition={{ duration: 0.3 }}
           className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium flex items-center gap-2"
         >
-          <span>This confirmation link is invalid or has expired. Please request a new one or sign in.</span>
+          <span>
+            This confirmation link is invalid or has expired. Please request a new one or sign in.
+          </span>
         </motion.div>
       )}
 
@@ -334,7 +430,10 @@ export function Login() {
           transition={{ duration: 0.3 }}
           className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium flex items-center gap-2"
         >
-          <span>This account has been deactivated by an administrator. Your offline drafts are preserved locally — contact your administrator to reactivate.</span>
+          <span>
+            This account has been deactivated by an administrator. Your offline drafts are preserved
+            locally — contact your administrator to reactivate.
+          </span>
         </motion.div>
       )}
 
@@ -346,11 +445,66 @@ export function Login() {
           className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-center gap-2"
         >
           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span>Account created successfully! Please check your inbox or spam folder for the confirmation link before signing in.</span>
+          <span>
+            Account created successfully! Please check your inbox or spam folder for the 6-digit
+            verification code and enter it below.
+          </span>
         </motion.div>
       )}
 
       <AnimatePresence mode="wait">
+        {mode === 'verify_signup' && (
+          <motion.div
+            key="verify"
+            initial={{ opacity: 0, x: 10 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -10 }}
+            transition={{ duration: 0.2 }}
+            className="space-y-4"
+          >
+            <div>
+              <OtpInput value={otp} onChange={setOtp} disabled={submitting} autoFocus />
+            </div>
+            <button
+              type="button"
+              disabled={submitting || otp.length !== 6}
+              onClick={handleVerifySignup}
+              className="w-full px-4 py-3 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white rounded-xl font-semibold shadow-sm shadow-emerald-600/25 disabled:opacity-60 transition-all text-sm"
+            >
+              {submitting ? 'Verifying...' : 'Verify Code'}
+            </button>
+            <button
+              type="button"
+              disabled={submitting || resendCooldown > 0}
+              onClick={() => handleResendVerificationCode(verificationEmail)}
+              className="w-full px-4 py-2 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 transition-all text-sm disabled:opacity-50"
+            >
+              {resendCooldown > 0 ? `Resend code in ${resendCooldown}s` : 'Resend code'}
+            </button>
+            <p className="text-xs text-slate-600 text-center">
+              Didn't receive the code? Check your spam folder or{' '}
+              <button
+                type="button"
+                onClick={() => handleResendVerificationCode(verificationEmail)}
+                disabled={submitting || resendCooldown > 0}
+                className="text-emerald-600 font-semibold hover:text-emerald-700 underline transition-colors disabled:opacity-50"
+              >
+                resend
+              </button>
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setMode('signin');
+                setOtp('');
+                setError('');
+              }}
+              className="text-xs font-semibold text-slate-600 hover:text-slate-900 transition-colors"
+            >
+              Back to sign in
+            </button>
+          </motion.div>
+        )}
         <motion.form
           key={mode}
           noValidate
@@ -399,12 +553,19 @@ export function Login() {
               <div className="mt-2 space-y-1">
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-slate-500 font-medium">Password strength:</span>
-                  <span className={`font-semibold ${
-                    strength.level === 'weak' ? 'text-rose-600' :
-                    strength.level === 'medium' ? 'text-amber-600' : 'text-emerald-600'
-                  } flex items-center gap-1`}>
+                  <span
+                    className={`font-semibold ${
+                      strength.level === 'weak'
+                        ? 'text-rose-600'
+                        : strength.level === 'medium'
+                          ? 'text-amber-600'
+                          : 'text-emerald-600'
+                    } flex items-center gap-1`}
+                  >
                     {strength.label}
-                    {strength.level === 'strong' && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 inline" />}
+                    {strength.level === 'strong' && (
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 inline" />
+                    )}
                   </span>
                 </div>
                 <div className="h-1.5 w-full bg-slate-200 rounded-full overflow-hidden">
@@ -491,7 +652,8 @@ export function Login() {
                 Smart Construction Management & Ledger
               </h1>
               <p className="text-slate-300 text-sm sm:text-base leading-relaxed">
-                Professional daily site reporting, clean layouts, safe totals, and private financial tracking built for modern engineering teams.
+                Professional daily site reporting, clean layouts, safe totals, and private financial
+                tracking built for modern engineering teams.
               </p>
             </div>
 
@@ -503,19 +665,22 @@ export function Login() {
                 <div className="flex items-start gap-2 bg-black/20 p-2.5 rounded-xl border border-white/5">
                   <span className="text-emerald-400 font-bold">•</span>
                   <div>
-                    <span className="font-semibold text-white">Offline-First Drafts</span> — Work seamlessly without signal; edits sync automatically upon reconnection.
+                    <span className="font-semibold text-white">Offline-First Drafts</span> — Work
+                    seamlessly without signal; edits sync automatically upon reconnection.
                   </div>
                 </div>
                 <div className="flex items-start gap-2 bg-black/20 p-2.5 rounded-xl border border-white/5">
                   <span className="text-emerald-400 font-bold">•</span>
                   <div>
-                    <span className="font-semibold text-white">Structured PDF & CSV Reports</span> — Clean layouts with safe totals, weather tracking, and engineer sign-off.
+                    <span className="font-semibold text-white">Structured PDF & CSV Reports</span> —
+                    Clean layouts with safe totals, weather tracking, and engineer sign-off.
                   </div>
                 </div>
                 <div className="flex items-start gap-2 bg-black/20 p-2.5 rounded-xl border border-white/5">
                   <span className="text-emerald-400 font-bold">•</span>
                   <div>
-                    <span className="font-semibold text-white">Private Financial Ledger</span> — Account-isolated income and expense tracking with strict access controls.
+                    <span className="font-semibold text-white">Private Financial Ledger</span> —
+                    Account-isolated income and expense tracking with strict access controls.
                   </div>
                 </div>
               </div>
@@ -561,9 +726,7 @@ export function Login() {
                   ← Back to Welcome
                 </button>
               </div>
-              <div className="max-w-md mx-auto w-full">
-                {renderAuthCard()}
-              </div>
+              <div className="max-w-md mx-auto w-full">{renderAuthCard()}</div>
             </div>
           </div>
         )}
@@ -581,9 +744,7 @@ export function Login() {
         {/* Right Auth Panel */}
         <div className="flex items-center justify-center p-8 xl:p-12 overflow-y-auto relative bg-slate-50">
           <div className="absolute left-0 top-0 bottom-0 w-28 bg-linear-to-r from-slate-950/20 via-slate-900/5 to-transparent pointer-events-none z-20" />
-          <div className="w-full max-w-md relative z-10">
-            {renderAuthCard()}
-          </div>
+          <div className="w-full max-w-md relative z-10">{renderAuthCard()}</div>
         </div>
       </div>
     </div>

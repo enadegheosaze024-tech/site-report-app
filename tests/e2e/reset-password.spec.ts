@@ -1,130 +1,112 @@
 import { test, expect } from '@playwright/test';
 
 test.describe('Reset Password Flow', () => {
-  test('missing session state shows auth session missing message and link to request new reset link', async ({ page }) => {
-    // Mock auth user lookup so CI runs don't hit unmigrated live endpoints.
-    await page.route('**/auth/v1/user', async (route) => {
-      await route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'Auth session missing' }) });
-    });
-
-    await page.route('**/auth/v1/session*', async (route) => {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ session: null, user: null }) });
+  test('request reset code step shows email input and sends code', async ({ page }) => {
+    await page.route('**/auth/v1/recover**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({}),
+      });
     });
 
     await page.goto('/reset-password');
-    await expect(page.locator('h3').filter({ hasText: 'Auth session missing or expired' }).filter({ visible: true })).toBeVisible({ timeout: 6000 });
-    await expect(page.locator('text=Request a new reset link').filter({ visible: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Reset Password/i })).toBeVisible();
+
+    await page
+      .locator('input[placeholder="engineer@cedars.app"]')
+      .filter({ visible: true })
+      .fill('reset@example.com');
+
+    await page
+      .getByRole('button', { name: /Send Reset Code/i })
+      .filter({ visible: true })
+      .click();
+    await expect(
+      page.getByText(/6-digit reset code to your email/i).filter({ visible: true })
+    ).toBeVisible();
   });
 
-  test('valid session state renders new password and confirm password inputs via code grant', async ({ page }) => {
-    const mockPayload = {
-      access_token: 'mock-access-token',
-      token_type: 'bearer',
-      expires_in: 3600,
-      refresh_token: 'mock-refresh-token',
-      user: { id: 'mock-user-id', email: 'test@example.com' },
-    };
-
-    await page.route('**/auth/v1/token*', async (route) => {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mockPayload) });
-    });
-
-    await page.route('**/auth/v1/session*', async (route) => {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mockPayload) });
-    });
-
-    // Mock auth user lookup so mocked/CI runs don't hit unmigrated live endpoints.
-    await page.route('**/auth/v1/user', async (route) => {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ user: mockPayload.user }) });
-    });
-
-    // Mock the profiles lookup so mocked/CI runs don't hit unmigrated live endpoints.
-    await page.route('**/rest/v1/profiles*', async (route) => {
+  test('invalid OTP code shows inline error on verify step', async ({ page }) => {
+    await page.route('**/auth/v1/recover**', async (route) => {
       await route.fulfill({
         status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify([{ id: 'mock-user-id', is_active: true, role: 'user' }]),
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({}),
       });
     });
 
-    await page.goto('/reset-password?code=mock-recovery-code');
-    await expect(page.locator('input[placeholder="••••••••"]').filter({ visible: true }).first()).toBeVisible({ timeout: 8000 });
-    await expect(page.locator('text=Set New Password').filter({ visible: true })).toBeVisible();
-  });
-
-  test('valid session state renders new password and confirm password inputs via code grant (alt code)', async ({ page }) => {
-    const mockPayload = {
-      access_token: 'mock-access-token',
-      token_type: 'bearer',
-      expires_in: 3600,
-      refresh_token: 'mock-refresh-token',
-      user: { id: 'mock-user-id', email: 'test@example.com' },
-    };
-
-    await page.route('**/auth/v1/token*', async (route) => {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mockPayload) });
-    });
-
-    await page.route('**/auth/v1/session*', async (route) => {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mockPayload) });
-    });
-
-    // Mock auth user lookup so mocked/CI runs don't hit unmigrated live endpoints.
-    await page.route('**/auth/v1/user', async (route) => {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ user: mockPayload.user }) });
-    });
-
-    // Mock the profiles lookup so mocked/CI runs don't hit unmigrated live endpoints.
-    await page.route('**/rest/v1/profiles*', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify([{ id: 'mock-user-id', is_active: true, role: 'user' }]),
-      });
-    });
-
-    await page.goto('/reset-password?code=alt-recovery-code');
-    await expect(page.locator('input[placeholder="••••••••"]').filter({ visible: true }).first()).toBeVisible({ timeout: 8000 });
-    await expect(page.locator('text=Set New Password').filter({ visible: true })).toBeVisible();
-  });
-
-  test('token_hash and type=recovery query string is preserved before verifyOtp is called', async ({ page }) => {
-    const mockPayload = {
-      access_token: 'mock-access-token',
-      token_type: 'bearer',
-      expires_in: 3600,
-      refresh_token: 'mock-refresh-token',
-      user: { id: 'mock-user-id', email: 'test@example.com' },
-    };
-
-    let verifyCalled = false;
     await page.route('**/auth/v1/verify*', async (route) => {
-      verifyCalled = true;
-      expect(page.url()).toContain('token_hash=test-token');
-      expect(page.url()).toContain('type=recovery');
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mockPayload) });
-    });
-
-    await page.route('**/auth/v1/session*', async (route) => {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mockPayload) });
-    });
-
-    // Mock auth user lookup so mocked/CI runs don't hit unmigrated live endpoints.
-    await page.route('**/auth/v1/user', async (route) => {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ user: mockPayload.user }) });
-    });
-
-    // Mock the profiles lookup so mocked/CI runs don't hit unmigrated live endpoints.
-    await page.route('**/rest/v1/profiles*', async (route) => {
       await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify([{ id: 'mock-user-id', is_active: true, role: 'user' }]),
+        status: 400,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ message: 'Invalid verification code' }),
       });
     });
 
-    await page.goto('/reset-password?token_hash=test-token&type=recovery');
-    await expect(page.locator('input[placeholder="••••••••"]').filter({ visible: true }).first()).toBeVisible({ timeout: 8000 });
-    expect(verifyCalled).toBe(true);
+    await page.goto('/reset-password');
+    await page
+      .locator('input[placeholder="engineer@cedars.app"]')
+      .filter({ visible: true })
+      .fill('reset@example.com');
+    await page
+      .getByRole('button', { name: /Send Reset Code/i })
+      .filter({ visible: true })
+      .click();
+
+    // Should land on the 6-box OTP verification screen
+    await expect(page.getByRole('group', { name: /6-digit verification code/i })).toBeVisible();
+
+    // Type a 6-digit code into all boxes (each box maxLength={1}). Scope to
+    // the OTP group and wait for each box to be visible since AnimatePresence
+    // mounts the verify form with an animation.
+    const group = page.getByRole('group', { name: /6-digit verification code/i });
+    const boxes = group.locator('input[inputmode="numeric"]');
+    await expect(boxes).toHaveCount(6);
+    for (let i = 0; i < 6; i++) {
+      await boxes.nth(i).waitFor({ state: 'visible', timeout: 10000 });
+      await boxes.nth(i).fill(String(i));
+    }
+
+    await page
+      .getByRole('button', { name: /Verify Code/i })
+      .filter({ visible: true })
+      .first()
+      .click();
+    await expect(
+      page.locator('text=Invalid verification code').filter({ visible: true })
+    ).toBeVisible();
+  });
+
+  test('resend code shows cooldown countdown', async ({ page }) => {
+    await page.route('**/auth/v1/recover**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+    });
+
+    await page.goto('/reset-password');
+    await page
+      .locator('input[placeholder="engineer@cedars.app"]')
+      .filter({ visible: true })
+      .fill('reset@example.com');
+    await page
+      .getByRole('button', { name: /Send Reset Code/i })
+      .filter({ visible: true })
+      .click();
+
+    await expect(page.getByRole('group', { name: /6-digit verification code/i })).toBeVisible();
+    await expect(
+      page.getByText(/6-digit reset code to your email/i).filter({ visible: true })
+    ).toBeVisible();
+
+    const resendBtn = page
+      .getByRole('button', { name: /Resend/i })
+      .filter({ visible: true })
+      .first();
+    await expect(resendBtn).toBeDisabled();
+    await expect(page.getByText(/Resend in/i).filter({ visible: true })).toBeVisible();
   });
 });

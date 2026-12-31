@@ -9,7 +9,11 @@ async function navigateToAuthStep(page: any, mode: 'signin' | 'signup' = 'signin
   const welcomeBtn = page.getByRole('button', { name: /Sign In to Workspace/i });
   if (await welcomeBtn.isVisible({ timeout: 1500 }).catch(() => false)) {
     if (mode === 'signup') {
-      await page.locator('button', { hasText: 'Create Account' }).filter({ visible: true }).first().click();
+      await page
+        .locator('button', { hasText: 'Create Account' })
+        .filter({ visible: true })
+        .first()
+        .click();
     } else {
       await welcomeBtn.click();
     }
@@ -29,14 +33,24 @@ test.describe('Auth & Settings', () => {
     await page.goto('/');
     const welcomeBtn = page.getByRole('button', { name: /Sign In to Workspace/i });
     if (await welcomeBtn.isVisible({ timeout: 1500 }).catch(() => false)) {
-      await page.locator('button', { hasText: 'Create Account' }).filter({ visible: true }).first().click();
+      await page
+        .locator('button', { hasText: 'Create Account' })
+        .filter({ visible: true })
+        .first()
+        .click();
     } else {
-      await page.getByRole('button', { name: /Sign up/i }).filter({ visible: true }).first().click();
+      await page
+        .getByRole('button', { name: /Sign up/i })
+        .filter({ visible: true })
+        .first()
+        .click();
     }
     await expect(page.locator('h1').filter({ visible: true })).toContainText('Create Account');
   });
 
-  test('mobile step 1 to step 2 sign in renders form inputs without workspace authenticated overlay', async ({ page }) => {
+  test('mobile step 1 to step 2 sign in renders form inputs without workspace authenticated overlay', async ({
+    page,
+  }) => {
     await page.goto('/login');
     const welcomeBtn = page.getByRole('button', { name: /Sign In to Workspace/i });
     if (await welcomeBtn.isVisible({ timeout: 1500 }).catch(() => false)) {
@@ -49,20 +63,38 @@ test.describe('Auth & Settings', () => {
 
   test('custom validation enforces empty email and password', async ({ page }) => {
     await navigateToAuthStep(page, 'signin');
-    await page.getByRole('button', { name: /Sign In/i }).filter({ visible: true }).first().click();
-    await expect(page.locator('text=Pls type in your email').filter({ visible: true })).toBeVisible();
+    await page
+      .getByRole('button', { name: /Sign In/i })
+      .filter({ visible: true })
+      .first()
+      .click();
+    await expect(
+      page.locator('text=Pls type in your email').filter({ visible: true })
+    ).toBeVisible();
 
     await page.locator('input[type="email"]').filter({ visible: true }).fill('test@example.com');
-    await page.getByRole('button', { name: /Sign In/i }).filter({ visible: true }).first().click();
-    await expect(page.locator('text=Pls type in your password').filter({ visible: true })).toBeVisible();
+    await page
+      .getByRole('button', { name: /Sign In/i })
+      .filter({ visible: true })
+      .first()
+      .click();
+    await expect(
+      page.locator('text=Pls type in your password').filter({ visible: true })
+    ).toBeVisible();
   });
 
   test('password minimum length enforced with custom error message', async ({ page }) => {
     await navigateToAuthStep(page, 'signup');
     await page.locator('input[type="email"]').filter({ visible: true }).fill('test@example.com');
     await page.locator('input[type="password"]').filter({ visible: true }).fill('short');
-    await page.getByRole('button', { name: /Create Account/i }).filter({ visible: true }).first().click();
-    await expect(page.locator('text=Password must be at least 6 characters').filter({ visible: true })).toBeVisible();
+    await page
+      .getByRole('button', { name: /Create Account/i })
+      .filter({ visible: true })
+      .first()
+      .click();
+    await expect(
+      page.locator('text=Password must be at least 6 characters').filter({ visible: true })
+    ).toBeVisible();
   });
 
   test('password show/hide eye icon toggle works', async ({ page }) => {
@@ -70,32 +102,56 @@ test.describe('Auth & Settings', () => {
     const passwordInput = page.locator('input[type="password"]').filter({ visible: true });
     await expect(passwordInput).toHaveAttribute('type', 'password');
 
-    await page.getByRole('button', { name: /Show password/i }).filter({ visible: true }).click();
-    await expect(page.locator('input[placeholder="••••••••"]').filter({ visible: true })).toHaveAttribute('type', 'text');
+    await page
+      .getByRole('button', { name: /Show password/i })
+      .filter({ visible: true })
+      .click();
+    await expect(
+      page.locator('input[placeholder="••••••••"]').filter({ visible: true })
+    ).toHaveAttribute('type', 'text');
 
-    await page.getByRole('button', { name: /Hide password/i }).filter({ visible: true }).click();
-    await expect(page.locator('input[placeholder="••••••••"]').filter({ visible: true })).toHaveAttribute('type', 'password');
+    await page
+      .getByRole('button', { name: /Hide password/i })
+      .filter({ visible: true })
+      .click();
+    await expect(
+      page.locator('input[placeholder="••••••••"]').filter({ visible: true })
+    ).toHaveAttribute('type', 'password');
   });
 
-  test('email confirmation successful banner only appears on confirmed query param', async ({ page }) => {
+  test('email confirmation successful banner only appears on confirmed query param', async ({
+    page,
+  }) => {
     await page.goto('/login?confirmed=1');
-    await expect(page.locator('text=Email confirmation successful!').filter({ visible: true })).toBeVisible();
+    await expect(
+      page.locator('text=Email confirmation successful!').filter({ visible: true })
+    ).toBeVisible();
 
     await page.goto('/login');
     const welcomeBtn = page.getByRole('button', { name: /Sign In to Workspace/i });
     if (await welcomeBtn.isVisible({ timeout: 1500 }).catch(() => false)) {
       await welcomeBtn.click();
     }
-    await expect(page.locator('text=Email confirmation successful!').filter({ visible: true })).not.toBeVisible();
+    await expect(
+      page.locator('text=Email confirmation successful!').filter({ visible: true })
+    ).not.toBeVisible();
   });
 
   test('expired error hash shows auth error banner and does not stall', async ({ page }) => {
     await page.goto('/login#error=access_denied&error_code=otp_expired');
-    await expect(page.locator('text=This confirmation link is invalid or has expired').filter({ visible: true })).toBeVisible();
-    await expect(page.locator('text=Workspace Authenticated').filter({ visible: true })).not.toBeVisible();
+    await expect(
+      page
+        .locator('text=This confirmation link is invalid or has expired')
+        .filter({ visible: true })
+    ).toBeVisible();
+    await expect(
+      page.locator('text=Workspace Authenticated').filter({ visible: true })
+    ).not.toBeVisible();
   });
 
-  test('signing up with an already registered email (Condition A - explicit error) shows unified duplicate message', async ({ page }) => {
+  test('signing up with an already registered email (Condition A - explicit error) shows unified duplicate message', async ({
+    page,
+  }) => {
     await page.route('**/auth/v1/signup**', async (route) => {
       await route.fulfill({
         status: 400,
@@ -105,15 +161,30 @@ test.describe('Auth & Settings', () => {
     });
 
     await navigateToAuthStep(page, 'signup');
-    await page.locator('input[type="email"]').filter({ visible: true }).fill('duplicate@example.com');
+    await page
+      .locator('input[type="email"]')
+      .filter({ visible: true })
+      .fill('duplicate@example.com');
     await page.locator('input[type="password"]').filter({ visible: true }).fill('Password123!');
-    await page.getByRole('button', { name: /Create Account/i }).filter({ visible: true }).first().click();
+    await page
+      .getByRole('button', { name: /Create Account/i })
+      .filter({ visible: true })
+      .first()
+      .click();
 
-    await expect(page.locator('text=An account with this email already exists. Please sign in instead.').filter({ visible: true })).toBeVisible();
-    await expect(page.locator('text=Workspace Authenticated').filter({ visible: true })).not.toBeVisible();
+    await expect(
+      page
+        .locator('text=An account with this email already exists. Please sign in instead.')
+        .filter({ visible: true })
+    ).toBeVisible();
+    await expect(
+      page.locator('text=Workspace Authenticated').filter({ visible: true })
+    ).not.toBeVisible();
   });
 
-  test('signing up with an already registered email (Condition B - silent duplicate) shows unified duplicate message', async ({ page }) => {
+  test('signing up with an already registered email (Condition B - silent duplicate) shows unified duplicate message', async ({
+    page,
+  }) => {
     await page.route('**/auth/v1/signup**', async (route) => {
       await route.fulfill({
         status: 200,
@@ -126,18 +197,35 @@ test.describe('Auth & Settings', () => {
     });
 
     await navigateToAuthStep(page, 'signup');
-    await page.locator('input[type="email"]').filter({ visible: true }).fill('duplicate@example.com');
+    await page
+      .locator('input[type="email"]')
+      .filter({ visible: true })
+      .fill('duplicate@example.com');
     await page.locator('input[type="password"]').filter({ visible: true }).fill('Password123!');
-    await page.getByRole('button', { name: /Create Account/i }).filter({ visible: true }).first().click();
+    await page
+      .getByRole('button', { name: /Create Account/i })
+      .filter({ visible: true })
+      .first()
+      .click();
 
-    await expect(page.locator('text=An account with this email already exists. Please sign in instead.').filter({ visible: true })).toBeVisible();
-    await expect(page.locator('text=Workspace Authenticated').filter({ visible: true })).not.toBeVisible();
+    await expect(
+      page
+        .locator('text=An account with this email already exists. Please sign in instead.')
+        .filter({ visible: true })
+    ).toBeVisible();
+    await expect(
+      page.locator('text=Workspace Authenticated').filter({ visible: true })
+    ).not.toBeVisible();
   });
 
-  test('password strength gauge works on signup and 8-char with upper, lower, number, special grades as Strong', async ({ page }) => {
+  test('password strength gauge works on signup and 8-char with upper, lower, number, special grades as Strong', async ({
+    page,
+  }) => {
     await navigateToAuthStep(page, 'signin');
     await page.locator('input[type="password"]').filter({ visible: true }).fill('abc');
-    await expect(page.locator('text=Password strength:').filter({ visible: true })).not.toBeVisible();
+    await expect(
+      page.locator('text=Password strength:').filter({ visible: true })
+    ).not.toBeVisible();
 
     await navigateToAuthStep(page, 'signup');
     await page.locator('input[type="password"]').filter({ visible: true }).fill('abc');
@@ -155,15 +243,29 @@ test.describe('Auth & Settings', () => {
     await page.waitForLoadState('networkidle');
 
     await expect(page.locator('text=Danger Zone').filter({ visible: true })).toBeVisible();
-    await page.getByRole('button', { name: /Delete Account/i }).filter({ visible: true }).first().click();
+    await page
+      .getByRole('button', { name: /Delete Account/i })
+      .filter({ visible: true })
+      .first()
+      .click();
 
-    await expect(page.locator('text=Delete Account & Data?').filter({ visible: true })).toBeVisible();
-    await page.getByRole('button', { name: /No, cancel/i }).filter({ visible: true }).first().click();
+    await expect(
+      page.locator('text=Delete Account & Data?').filter({ visible: true })
+    ).toBeVisible();
+    await page
+      .getByRole('button', { name: /No, cancel/i })
+      .filter({ visible: true })
+      .first()
+      .click();
 
-    await expect(page.locator('text=Delete Account & Data?').filter({ visible: true })).not.toBeVisible();
+    await expect(
+      page.locator('text=Delete Account & Data?').filter({ visible: true })
+    ).not.toBeVisible();
   });
 
-  test('Settings delete account failure from rpc shows inline error and does not redirect', async ({ page }) => {
+  test('Settings delete account failure from rpc shows inline error and does not redirect', async ({
+    page,
+  }) => {
     await page.route('**/rest/v1/**', async (route) => {
       await route.fulfill({
         status: 200,
@@ -172,7 +274,11 @@ test.describe('Auth & Settings', () => {
       });
     });
     await page.route('**/auth/v1/logout', async (route) => {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({}) });
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({}),
+      });
     });
     await page.route('**/rest/v1/rpc/delete_my_account', async (route) => {
       await route.fulfill({
@@ -185,22 +291,99 @@ test.describe('Auth & Settings', () => {
     await page.goto('/settings?test-auth=1');
     await page.waitForLoadState('networkidle');
 
-    await page.getByRole('button', { name: /Delete Account/i }).filter({ visible: true }).first().click();
-    await page.getByRole('button', { name: /Yes, delete account/i }).filter({ visible: true }).first().click();
+    await page
+      .getByRole('button', { name: /Delete Account/i })
+      .filter({ visible: true })
+      .first()
+      .click();
+    await page
+      .getByRole('button', { name: /Yes, delete account/i })
+      .filter({ visible: true })
+      .first()
+      .click();
 
-    await expect(page.locator('text=Could not delete account. Please try again.').filter({ visible: true })).toBeVisible();
+    await expect(
+      page.locator('text=Could not delete account. Please try again.').filter({ visible: true })
+    ).toBeVisible();
     await expect(page).toHaveURL(/\/settings/);
   });
 
-  test('sign up confirmation message says check inbox or spam folder', async ({ page }) => {
+  test('sign up confirmation message says check inbox or spam folder for the 6-digit verification code', async ({
+    page,
+  }) => {
     await navigateToAuthStep(page, 'signup');
-    await page.locator('input[type="email"]').filter({ visible: true }).fill('newuser' + Date.now() + '@example.com');
+    await page
+      .locator('input[type="email"]')
+      .filter({ visible: true })
+      .fill('newuser' + Date.now() + '@example.com');
     await page.locator('input[type="password"]').filter({ visible: true }).fill('Password123!');
-    await page.getByRole('button', { name: /Create Account/i }).filter({ visible: true }).first().click();
-    await expect(page.locator('text=check your inbox or spam folder for the confirmation link').filter({ visible: true })).toBeVisible();
+    await page
+      .getByRole('button', { name: /Create Account/i })
+      .filter({ visible: true })
+      .first()
+      .click();
+    await expect(
+      page
+        .locator('text=check your inbox or spam folder for the 6-digit verification code')
+        .filter({ visible: true })
+    ).toBeVisible();
   });
 
-  test('forgot password confirmation message says check inbox or spam folder', async ({ page }) => {
+  test('signup: invalid OTP code shows inline error', async ({ page }) => {
+    await page.route('**/auth/v1/signup**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ user: { id: 'new-id', email: 'new@example.com' }, session: null }),
+      });
+    });
+    await page.route('**/auth/v1/verify*', async (route) => {
+      await route.fulfill({
+        status: 400,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ message: 'Invalid verification code' }),
+      });
+    });
+
+    await navigateToAuthStep(page, 'signup');
+    await page
+      .locator('input[type="email"]')
+      .filter({ visible: true })
+      .fill('newuser' + Date.now() + '@example.com');
+    await page.locator('input[type="password"]').filter({ visible: true }).fill('Password123!');
+    await page
+      .getByRole('button', { name: /Create Account/i })
+      .filter({ visible: true })
+      .first()
+      .click();
+
+    // Should land on the 6-box OTP verification screen
+    await expect(page.getByRole('group', { name: /6-digit verification code/i })).toBeVisible();
+
+    // Fill all 6 boxes one digit each (maxLength={1}). Scope to the OTP group
+    // and wait for each box to be visible since AnimatePresence mounts the
+    // verify form with an animation.
+    const group = page.getByRole('group', { name: /6-digit verification code/i });
+    const boxes = group.locator('input[inputmode="numeric"]');
+    await expect(boxes).toHaveCount(6);
+    for (let i = 0; i < 6; i++) {
+      await boxes.nth(i).waitFor({ state: 'visible', timeout: 10000 });
+      await boxes.nth(i).fill(String(i + 1));
+    }
+
+    await page
+      .getByRole('button', { name: /Verify Code/i })
+      .filter({ visible: true })
+      .first()
+      .click();
+    await expect(
+      page.locator('text=Invalid verification code').filter({ visible: true })
+    ).toBeVisible();
+  });
+
+  test('forgot password confirmation message says check inbox or spam folder for the 6-digit reset code', async ({
+    page,
+  }) => {
     // Register the mock before navigation (catch URLs with query params like ?apikey=...)
     await page.route('**/auth/v1/recover**', async (route) => {
       await route.fulfill({
@@ -214,9 +397,15 @@ test.describe('Auth & Settings', () => {
     // Trigger a failed sign-in to reveal the "Forgot your password?" link
     await page.locator('input[type="email"]').filter({ visible: true }).fill('reset@example.com');
     await page.locator('input[type="password"]').filter({ visible: true }).fill('wrongpassword');
-    await page.getByRole('button', { name: /Sign In/i }).filter({ visible: true }).first().click();
+    await page
+      .getByRole('button', { name: /Sign In/i })
+      .filter({ visible: true })
+      .first()
+      .click();
 
-    const forgotLink = page.getByRole('link', { name: /Forgot your password/i }).filter({ visible: true });
+    const forgotLink = page
+      .getByRole('link', { name: /Forgot your password/i })
+      .filter({ visible: true });
     await expect(forgotLink).toBeVisible();
     await forgotLink.click();
 
@@ -225,44 +414,71 @@ test.describe('Auth & Settings', () => {
     await page.waitForLoadState('domcontentloaded');
 
     // Wait for the email input to become visible
-    const emailInput = page.locator('input[placeholder="engineer@cedars.app"]').filter({ visible: true });
+    const emailInput = page
+      .locator('input[placeholder="engineer@cedars.app"]')
+      .filter({ visible: true });
     await expect(emailInput).toBeVisible({ timeout: 10000 });
     await emailInput.fill('reset@example.com');
 
-    // Wait for the Send Reset Link button to be enabled before clicking
-    const sendBtn = page.getByRole('button', { name: /Send Reset Link/i }).filter({ visible: true });
+    // Wait for the Send Reset Code button to be enabled before clicking
+    const sendBtn = page
+      .getByRole('button', { name: /Send Reset Code/i })
+      .filter({ visible: true });
     await expect(sendBtn).toBeEnabled({ timeout: 10000 });
     await sendBtn.click();
 
     // Wait for the confirm message (mock fulfills the recover request)
-    try {
-      await expect(page.getByText(/If an account exists for that email address/i)).toBeVisible({ timeout: 15000 });
-    } catch (e) {
-      await page.screenshot({ path: 'test-results/forgot-password-failure.png' });
-      throw e;
-    }
+    await expect(page.getByText(/6-digit reset code to your email/i)).toBeVisible({
+      timeout: 15000,
+    });
   });
 
-  test('deactivated user is signed out and redirected to login with deactivated notice on reload', async ({ page }) => {
+  test('deactivated user is signed out and redirected to login with deactivated notice on reload', async ({
+    page,
+  }) => {
     await page.route('**/rest/v1/rpc/delete_my_account', async (route) => {
-      await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify(null) });
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(null),
+      });
     });
     await page.route('**/rest/v1/**', async (route) => {
-      await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify([]) });
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify([]),
+      });
     });
 
     await page.goto('/settings?test-auth=1');
     await page.waitForLoadState('networkidle');
 
-    await page.getByRole('button', { name: /Delete Account/i }).filter({ visible: true }).first().click();
-    await page.getByRole('button', { name: /Yes, delete account/i }).filter({ visible: true }).first().click();
+    await page
+      .getByRole('button', { name: /Delete Account/i })
+      .filter({ visible: true })
+      .first()
+      .click();
+    await page
+      .getByRole('button', { name: /Yes, delete account/i })
+      .filter({ visible: true })
+      .first()
+      .click();
     await expect(page).toHaveURL(/\/login/);
-    await expect(page.locator('text=This account has been deactivated').filter({ visible: true })).not.toBeVisible();
+    await expect(
+      page.locator('text=This account has been deactivated').filter({ visible: true })
+    ).not.toBeVisible();
   });
 
-  test('Settings delete account success clears local data and redirects to login', async ({ page }) => {
+  test('Settings delete account success clears local data and redirects to login', async ({
+    page,
+  }) => {
     await page.route('**/auth/v1/logout', async (route) => {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({}) });
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({}),
+      });
     });
     await page.route('**/rest/v1/rpc/delete_my_account', async (route) => {
       await route.fulfill({
@@ -282,8 +498,16 @@ test.describe('Auth & Settings', () => {
     await page.goto('/settings?test-auth=1');
     await page.waitForLoadState('networkidle');
 
-    await page.getByRole('button', { name: /Delete Account/i }).filter({ visible: true }).first().click();
-    await page.getByRole('button', { name: /Yes, delete account/i }).filter({ visible: true }).first().click();
+    await page
+      .getByRole('button', { name: /Delete Account/i })
+      .filter({ visible: true })
+      .first()
+      .click();
+    await page
+      .getByRole('button', { name: /Yes, delete account/i })
+      .filter({ visible: true })
+      .first()
+      .click();
 
     await expect(page).toHaveURL(/\/login/);
   });
@@ -293,7 +517,10 @@ test.describe('Auth & Settings', () => {
     await page.waitForLoadState('networkidle');
 
     // Trigger the save menu
-    await page.getByRole('button', { name: /Save Report/i }).filter({ visible: true }).click();
+    await page
+      .getByRole('button', { name: /Save Report/i })
+      .filter({ visible: true })
+      .click();
 
     // Desktop: buttons should be side-by-side (flex-row), not stacked
     await expect(page.getByRole('button', { name: /^Save changes$/i })).toBeVisible();
@@ -315,24 +542,40 @@ test.describe('Auth & Settings', () => {
 
     // Switch to mobile viewport: buttons stack vertically — just verify both visible.
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole('button', { name: /Save Report/i }).filter({ visible: true }).click();
-    await page.getByRole('button', { name: /Save Report/i }).filter({ visible: true }).click();
+    await page
+      .getByRole('button', { name: /Save Report/i })
+      .filter({ visible: true })
+      .click();
+    await page
+      .getByRole('button', { name: /Save Report/i })
+      .filter({ visible: true })
+      .click();
     await expect(page.getByRole('button', { name: /^Save changes$/i })).toBeVisible();
     await expect(page.getByRole('button', { name: /discard/i })).toBeVisible();
   });
 
   test('Admin / Team Access section is hidden for non-admin users', async ({ page }) => {
     await page.route('**/rest/v1/rpc/delete_my_account', async (route) => {
-      await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify(null) });
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(null),
+      });
     });
     await page.route('**/rest/v1/**', async (route) => {
-      await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify([]) });
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify([]),
+      });
     });
 
     await page.goto('/settings?test-auth=1');
     await page.waitForLoadState('networkidle');
 
-    await expect(page.locator('text=Admin / Team Access').filter({ visible: true })).not.toBeVisible();
+    await expect(
+      page.locator('text=Admin / Team Access').filter({ visible: true })
+    ).not.toBeVisible();
   });
 
   test('Admin / Team Access section lists profiles and toggles active status', async ({ page }) => {
@@ -340,21 +583,49 @@ test.describe('Auth & Settings', () => {
     // Supabase requests profiles as /rest/v1/public.profiles — catch any
     // /rest/v1/ URL containing 'profiles' and fulfill others with empty array.
     const profilesPayload = JSON.stringify([
-      { id: 'admin-id', role: 'admin', is_active: true, created_at: '2026-01-01', updated_at: '2026-01-01' },
-      { id: 'user-id', role: 'user', is_active: true, created_at: '2026-01-02', updated_at: '2026-01-02' },
+      {
+        id: 'admin-id',
+        role: 'admin',
+        is_active: true,
+        created_at: '2026-01-01',
+        updated_at: '2026-01-01',
+      },
+      {
+        id: 'user-id',
+        role: 'user',
+        is_active: true,
+        created_at: '2026-01-02',
+        updated_at: '2026-01-02',
+      },
     ]);
     await page.route('**/rest/v1/rpc/delete_my_account', async (route) => {
-      await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify(null) });
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(null),
+      });
     });
     await page.route('**/rest/v1/rpc/set_user_active', async (route) => {
-      await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify(null) });
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(null),
+      });
     });
     await page.route(/.*\/rest\/v1\/.*/, async (route) => {
       const url = route.request().url();
       if (url.includes('profiles')) {
-        await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: profilesPayload });
+        await route.fulfill({
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+          body: profilesPayload,
+        });
       } else {
-        await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify([]) });
+        await route.fulfill({
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify([]),
+        });
       }
     });
 
@@ -364,32 +635,65 @@ test.describe('Auth & Settings', () => {
     await expect(page.locator('text=Admin / Team Access').filter({ visible: true })).toBeVisible();
     // Use exact match to avoid matching 'test-user-id' which is also on the page
     await expect(page.getByText(/^user-id$/).filter({ visible: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Deactivate/i }).filter({ visible: true }).first()).toBeVisible();
+    await expect(
+      page
+        .getByRole('button', { name: /Deactivate/i })
+        .filter({ visible: true })
+        .first()
+    ).toBeVisible();
   });
 
-  test('deactivated user is signed out and redirected to login with deactivated notice', async ({ page }) => {
+  test('deactivated user is signed out and redirected to login with deactivated notice', async ({
+    page,
+  }) => {
     await page.route('**/rest/v1/rpc/delete_my_account', async (route) => {
-      await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify(null) });
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(null),
+      });
     });
     await page.route('**/rest/v1/**', async (route) => {
-      await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify([]) });
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify([]),
+      });
     });
 
     await page.goto('/settings?test-auth=1');
     await page.waitForLoadState('networkidle');
 
-    await page.getByRole('button', { name: /Delete Account/i }).filter({ visible: true }).first().click();
-    await page.getByRole('button', { name: /Yes, delete account/i }).filter({ visible: true }).first().click();
+    await page
+      .getByRole('button', { name: /Delete Account/i })
+      .filter({ visible: true })
+      .first()
+      .click();
+    await page
+      .getByRole('button', { name: /Yes, delete account/i })
+      .filter({ visible: true })
+      .first()
+      .click();
     await expect(page).toHaveURL(/\/login/);
-    await expect(page.locator('text=This account has been deactivated').filter({ visible: true })).not.toBeVisible();
+    await expect(
+      page.locator('text=This account has been deactivated').filter({ visible: true })
+    ).not.toBeVisible();
   });
 
   test('Account Profile section hides User ID for non-admin users', async ({ page }) => {
     await page.route('**/rest/v1/rpc/delete_my_account', async (route) => {
-      await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify(null) });
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(null),
+      });
     });
     await page.route('**/rest/v1/**', async (route) => {
-      await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify([]) });
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify([]),
+      });
     });
 
     await page.goto('/settings?test-auth=1');
@@ -400,22 +704,48 @@ test.describe('Auth & Settings', () => {
     await expect(page.locator('text=test-user-id').filter({ visible: true })).toHaveCount(0);
   });
 
-  test('Admin / Team Access section shows Unverified badge when email_confirmed_at is null', async ({ page }) => {
+  test('Admin / Team Access section shows Unverified badge when email_confirmed_at is null', async ({
+    page,
+  }) => {
     const profilesPayload = JSON.stringify([
-      { id: 'user-id', role: 'user', is_active: true, email: 'user@example.com', email_confirmed_at: null, created_at: '2026-01-01', updated_at: '2026-01-01' },
+      {
+        id: 'user-id',
+        role: 'user',
+        is_active: true,
+        email: 'user@example.com',
+        email_confirmed_at: null,
+        created_at: '2026-01-01',
+        updated_at: '2026-01-01',
+      },
     ]);
     await page.route('**/rest/v1/rpc/delete_my_account', async (route) => {
-      await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify(null) });
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(null),
+      });
     });
     await page.route('**/rest/v1/rpc/set_user_active', async (route) => {
-      await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify(null) });
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(null),
+      });
     });
     await page.route(/.*\/rest\/v1\/.*/, async (route) => {
       const url = route.request().url();
       if (url.includes('profiles')) {
-        await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: profilesPayload });
+        await route.fulfill({
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+          body: profilesPayload,
+        });
       } else {
-        await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify([]) });
+        await route.fulfill({
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify([]),
+        });
       }
     });
 
@@ -428,22 +758,50 @@ test.describe('Auth & Settings', () => {
 
   test('Admin / Team Access delete user removes row from list on success', async ({ page }) => {
     const profilesPayload = JSON.stringify([
-      { id: 'user-id', role: 'user', is_active: true, email: 'user@example.com', email_confirmed_at: '2026-01-01', created_at: '2026-01-01', updated_at: '2026-01-01' },
+      {
+        id: 'user-id',
+        role: 'user',
+        is_active: true,
+        email: 'user@example.com',
+        email_confirmed_at: '2026-01-01',
+        created_at: '2026-01-01',
+        updated_at: '2026-01-01',
+      },
     ]);
     await page.route('**/rest/v1/rpc/delete_my_account', async (route) => {
-      await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify(null) });
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(null),
+      });
     });
     await page.route('**/rest/v1/rpc/set_user_active', async (route) => {
-      await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify(null) });
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(null),
+      });
     });
     await page.route(/.*\/rest\/v1\/.*/, async (route) => {
       const url = route.request().url();
       if (url.includes('admin_delete_user')) {
-        await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify(null) });
+        await route.fulfill({
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(null),
+        });
       } else if (url.includes('profiles')) {
-        await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: profilesPayload });
+        await route.fulfill({
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+          body: profilesPayload,
+        });
       } else {
-        await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify([]) });
+        await route.fulfill({
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify([]),
+        });
       }
     });
 
@@ -453,22 +811,46 @@ test.describe('Auth & Settings', () => {
     await expect(page.locator('text=Admin / Team Access').filter({ visible: true })).toBeVisible();
     await expect(page.getByText('user@example.com').filter({ visible: true })).toBeVisible();
 
-    await page.getByRole('button', { name: /Delete user@example.com/i }).filter({ visible: true }).first().click();
+    await page
+      .getByRole('button', { name: /Delete user@example.com/i })
+      .filter({ visible: true })
+      .first()
+      .click();
     await expect(page.getByText('Delete User?').filter({ visible: true })).toBeVisible();
-    await page.getByRole('button', { name: /Yes, delete user/i }).filter({ visible: true }).first().click();
+    await page
+      .getByRole('button', { name: /Yes, delete user/i })
+      .filter({ visible: true })
+      .first()
+      .click();
 
     await expect(page.getByText('user@example.com').filter({ visible: true })).toHaveCount(0);
   });
 
   test('Admin / Team Access delete user shows inline error on failure', async ({ page }) => {
     const profilesPayload = JSON.stringify([
-      { id: 'user-id', role: 'user', is_active: true, email: 'user@example.com', email_confirmed_at: '2026-01-01', created_at: '2026-01-01', updated_at: '2026-01-01' },
+      {
+        id: 'user-id',
+        role: 'user',
+        is_active: true,
+        email: 'user@example.com',
+        email_confirmed_at: '2026-01-01',
+        created_at: '2026-01-01',
+        updated_at: '2026-01-01',
+      },
     ]);
     await page.route('**/rest/v1/rpc/delete_my_account', async (route) => {
-      await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify(null) });
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(null),
+      });
     });
     await page.route('**/rest/v1/rpc/set_user_active', async (route) => {
-      await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify(null) });
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(null),
+      });
     });
     await page.route(/.*\/rest\/v1\/.*/, async (route) => {
       const url = route.request().url();
@@ -476,23 +858,43 @@ test.describe('Auth & Settings', () => {
         await route.fulfill({
           status: 400,
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ message: 'permission denied for function admin_delete_user', code: '42501' }),
+          body: JSON.stringify({
+            message: 'permission denied for function admin_delete_user',
+            code: '42501',
+          }),
         });
       } else if (url.includes('profiles')) {
-        await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: profilesPayload });
+        await route.fulfill({
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+          body: profilesPayload,
+        });
       } else {
-        await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify([]) });
+        await route.fulfill({
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify([]),
+        });
       }
     });
 
     await page.goto('/settings?test-auth=1&profile=admin');
     await page.waitForLoadState('networkidle');
 
-    await page.getByRole('button', { name: /Delete user@example.com/i }).filter({ visible: true }).first().click();
-    await page.getByRole('button', { name: /Yes, delete user/i }).filter({ visible: true }).first().click();
+    await page
+      .getByRole('button', { name: /Delete user@example.com/i })
+      .filter({ visible: true })
+      .first()
+      .click();
+    await page
+      .getByRole('button', { name: /Yes, delete user/i })
+      .filter({ visible: true })
+      .first()
+      .click();
 
     await expect(page.getByText(/Failed to delete user/i).filter({ visible: true })).toBeVisible();
-    await expect(page.locator('text=user@example.com').filter({ visible: true }).first()).toBeVisible();
+    await expect(
+      page.locator('text=user@example.com').filter({ visible: true }).first()
+    ).toBeVisible();
   });
-
 });

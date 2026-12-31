@@ -2,129 +2,57 @@
 // Imports
 // -------------------------------------------------------------------
 import { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
-import { useAuth } from '@/hooks/useAuth';
+import { Link } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
+import { formatAuthError } from '@/lib/utils';
 import { motion } from 'framer-motion';
-import { Lock, ArrowLeft, Eye, EyeOff, CheckCircle2, Loader2, AlertCircle, KeyRound } from 'lucide-react';
+import { Lock, ArrowLeft, KeyRound, EyeOff } from 'lucide-react';
+import { OtpInput } from '@/components/OtpInput';
 
 // -------------------------------------------------------------------
 // Component: ResetPassword
 // -------------------------------------------------------------------
+// Password reset / change flow — three steps:
+//
+//   Step 1: Request reset code via `supabase.auth.resetPasswordForEmail(email)`.
+//   Step 2: Show the OtpInput component FIRST (separate from any password
+//           field) to verify the 6-digit code with
+//           `supabase.auth.verifyOtp({ email, token, type: 'recovery' })`.
+//   Step 3: Only after the OTP is verified, reveal the new password /
+//           confirm password form and update via
+//           `supabase.auth.updateUser({ password: newPassword })`.
+//
+// Reuses the same resend/cooldown countdown logic across steps and keeps
+// clear inline error messages on invalid/expired codes.
+// -------------------------------------------------------------------
 export function ResetPassword() {
-  const navigate = useNavigate();
-  const { updatePassword } = useAuth();
-
+  const [step, setStep] = useState<'request' | 'verify' | 'password'>('request');
+  const [email, setEmail] = useState('');
+  const [otp, setOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
-  const [verifying, setVerifying] = useState(true);
-  const [hasValidSession, setHasValidSession] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-
+  const [cooldown, setCooldown] = useState(0);
+  // Resend verification code cooldown.
   useEffect(() => {
-    let isMounted = true;
-    let timeoutId: ReturnType<typeof setTimeout>;
-
-    const verifyResetToken = async () => {
-      try {
-        const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-        const searchParams = new URLSearchParams(window.location.search);
-
-        const accessToken = hashParams.get('access_token') || searchParams.get('access_token');
-        const refreshToken = hashParams.get('refresh_token') || searchParams.get('refresh_token');
-        const code = searchParams.get('code') || hashParams.get('code');
-        const tokenHash = searchParams.get('token_hash') || hashParams.get('token_hash');
-        const type = searchParams.get('type') || hashParams.get('type');
-
-        if (accessToken && refreshToken) {
-          const { error: sessionErr } = await supabase.auth.setSession({
-            access_token: accessToken,
-            refresh_token: refreshToken,
-          });
-          if (!sessionErr && isMounted) {
-            setHasValidSession(true);
-            setVerifying(false);
-            window.history.replaceState({}, document.title, window.location.pathname);
-            return;
-          }
-        } else if (code) {
-          const { error: exchangeErr } = await supabase.auth.exchangeCodeForSession(window.location.href);
-          if (!exchangeErr && isMounted) {
-            setHasValidSession(true);
-            setVerifying(false);
-            window.history.replaceState({}, document.title, window.location.pathname);
-            return;
-          }
-        } else if (tokenHash && type) {
-          const { error: verifyErr } = await supabase.auth.verifyOtp({
-            token_hash: tokenHash,
-            type: type as any,
-          });
-          if (!verifyErr && isMounted) {
-            setHasValidSession(true);
-            setVerifying(false);
-            window.history.replaceState({}, document.title, window.location.pathname);
-            return;
-          }
+    if (cooldown <= 0) {
+      return;
+    }
+    const timer = setInterval(() => {
+      setCooldown((prev) => {
+        if (prev > 1) {
+          return prev - 1;
+        } else {
+          return 0;
         }
-
-        // 1. Check existing session (detectSessionInUrl automatically handles token_hash, code, and hash tokens on startup)
-        const { data: { session } } = await supabase.auth.getSession();
-        if (session && isMounted) {
-          setHasValidSession(true);
-          setVerifying(false);
-          window.history.replaceState({}, document.title, window.location.pathname);
-          return;
-        }
-
-        // 2. Give a 3-second grace period for background Supabase auth state reconciliation / onAuthStateChange
-        timeoutId = setTimeout(async () => {
-          if (isMounted) {
-            const { data: { session: retrySession } } = await supabase.auth.getSession();
-            if (retrySession) {
-              setHasValidSession(true);
-            } else {
-              setHasValidSession(false);
-              setError('Auth session missing or expired. Please request a new password reset link.');
-            }
-            setVerifying(false);
-          }
-        }, 3000);
-      } catch (err: unknown) {
-        console.error('verifyResetToken caught error:', err);
-        if (isMounted) {
-          setHasValidSession(false);
-          setError(err instanceof Error ? err.message : 'Failed to verify reset link. Please request a new one.');
-          setVerifying(false);
-        }
-      }
-    };
-
-    verifyResetToken();
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      if (isMounted) {
-        if (event === 'PASSWORD_RECOVERY' || event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || session) {
-          if (timeoutId) clearTimeout(timeoutId);
-          if (session) {
-            setHasValidSession(true);
-            setVerifying(false);
-            window.history.replaceState({}, document.title, window.location.pathname);
-          }
-        }
-      }
-    });
-
-    return () => {
-      isMounted = false;
-      if (timeoutId) clearTimeout(timeoutId);
-      subscription.unsubscribe();
-    };
-  }, []);
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [cooldown]);
 
   const getPasswordStrength = (pwd: string) => {
     if (!pwd) return { level: 'none', width: '0%', color: '', label: '' };
@@ -147,15 +75,95 @@ export function ResetPassword() {
 
   const strength = getPasswordStrength(newPassword);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleRequestCode = async (e: React.FormEvent) => {
     e.preventDefault();
-    setMessage('');
     setError('');
+    setMessage('');
+    setSubmitting(true);
 
-    if (!hasValidSession) {
-      setError('Auth session missing or expired. Please request a new password reset link.');
+    try {
+      const { error: err } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
+      if (err) {
+        const errMsg = formatAuthError(err);
+        const match = errMsg.match(/after (\d+) seconds?/i);
+        if (match && match[1]) {
+          const seconds = parseInt(match[1], 10);
+          setCooldown(seconds);
+        } else {
+          setError(errMsg);
+        }
+        setSubmitting(false);
+        return;
+      }
+      setStep('verify');
+      setCooldown(60);
+      setMessage(
+        "We've sent a 6-digit reset code to your email. Please check your inbox or spam folder and enter it below to reset your password."
+      );
+      setSubmitting(false);
+    } catch (err: unknown) {
+      setError(formatAuthError(err));
+      setSubmitting(false);
+    }
+  };
+
+  const handleResendCode = async () => {
+    setError('');
+    try {
+      const { error: err } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
+      if (err) {
+        const errMsg = formatAuthError(err);
+        const match = errMsg.match(/after (\d+) seconds?/i);
+        if (match && match[1]) {
+          const seconds = parseInt(match[1], 10);
+          setCooldown(seconds);
+        } else {
+          setError(errMsg);
+        }
+        return;
+      }
+      setCooldown(60);
+      setMessage('A new reset code has been sent to your email.');
+    } catch (err: unknown) {
+      setError(formatAuthError(err));
+    }
+  };
+
+  const handleVerifyResetCode = async () => {
+    setError('');
+    if (!otp || otp.length !== 6) {
+      setError('Please enter the 6-digit reset code.');
       return;
     }
+    setSubmitting(true);
+    try {
+      const { error: err } = await supabase.auth.verifyOtp({
+        email,
+        token: otp,
+        type: 'recovery',
+      });
+      if (err) {
+        setError(formatAuthError(err));
+        setSubmitting(false);
+        return;
+      }
+      setStep('password');
+      setMessage('Reset code verified. Please set your new password below.');
+      setSubmitting(false);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Verification failed.');
+      setSubmitting(false);
+    }
+  };
+
+  const handleSetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setMessage('');
 
     if (!newPassword) {
       setError('Pls type in your password');
@@ -171,16 +179,16 @@ export function ResetPassword() {
     }
 
     setSubmitting(true);
-
     try {
-      const { error: err } = await updatePassword(newPassword);
+      const { error: err } = await supabase.auth.updateUser({ password: newPassword });
       if (err) {
         setError(err.message || 'Failed to reset password.');
-      } else {
-        await supabase.auth.signOut();
-        sessionStorage.setItem('cedars_password_updated', '1');
-        navigate('/login?password_updated=1', { replace: true });
+        setSubmitting(false);
+        return;
       }
+      await supabase.auth.signOut();
+      sessionStorage.setItem('cedars_password_updated', '1');
+      window.location.href = '/login?password_updated=1';
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'An unexpected error occurred.');
     } finally {
@@ -200,36 +208,92 @@ export function ResetPassword() {
             <Lock className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-slate-900">Set New Password</h1>
-            <p className="text-xs text-slate-500">Please enter your secure new password below.</p>
+            <h1 className="text-xl font-bold text-slate-900">
+              {step === 'request'
+                ? 'Reset Password'
+                : step === 'verify'
+                  ? 'Enter Reset Code'
+                  : 'Set New Password'}
+            </h1>
+            <p className="text-xs text-slate-500">
+              {step === 'request'
+                ? 'Enter your email to receive a 6-digit reset code.'
+                : step === 'verify'
+                  ? 'A 6-digit reset code was sent to your email. Enter it below.'
+                  : 'Please enter your secure new password below.'}
+            </p>
           </div>
         </div>
 
-        {verifying ? (
-          <div className="py-12 flex flex-col items-center justify-center text-center space-y-3">
-            <Loader2 className="w-8 h-8 text-emerald-600 animate-spin" />
-            <p className="text-sm font-medium text-slate-700">Verifying reset link...</p>
-          </div>
-        ) : !hasValidSession ? (
-          <div className="py-8 flex flex-col items-center text-center space-y-4">
-            <div className="p-3 rounded-full bg-rose-50 text-rose-600">
-              <AlertCircle className="w-8 h-8" />
-            </div>
+        {/* Step 1: Request reset code */}
+        {step === 'request' && (
+          <form onSubmit={handleRequestCode} noValidate className="space-y-4">
             <div>
-              <h3 className="text-sm font-bold text-slate-900">Auth session missing or expired</h3>
-              <p className="text-xs text-slate-500 mt-1 max-w-xs">
-                Your password reset link is invalid, has expired, or has already been used.
-              </p>
+              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+                Work Email
+              </label>
+              <input
+                type="email"
+                required
+                placeholder="engineer@cedars.app"
+                className="w-full px-3.5 py-2.5 bg-slate-50/50 border border-slate-300 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 outline-none transition-all"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
             </div>
-            <Link
-              to="/forgot-password"
-              className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-semibold text-xs transition-all shadow-sm inline-flex items-center justify-center gap-2"
+            <button
+              type="submit"
+              disabled={submitting || cooldown > 0}
+              className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white rounded-xl font-semibold text-sm shadow-sm transition-all disabled:opacity-60"
             >
-              <KeyRound className="w-4 h-4" /> Request a new reset link
-            </Link>
+              {submitting
+                ? 'Sending Code...'
+                : cooldown > 0
+                  ? `Resend in ${cooldown}s`
+                  : 'Send Reset Code'}
+            </button>
+          </form>
+        )}
+
+        {/* Step 2: Verify 6-digit code (OTP) — before any password field */}
+        {step === 'verify' && (
+          <div className="space-y-4">
+            <div>
+              <OtpInput value={otp} onChange={setOtp} disabled={submitting} autoFocus />
+            </div>
+            <button
+              type="button"
+              disabled={submitting || otp.length !== 6}
+              onClick={handleVerifyResetCode}
+              className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white rounded-xl font-semibold text-sm shadow-sm transition-all disabled:opacity-60"
+            >
+              {submitting ? 'Verifying...' : 'Verify Code'}
+            </button>
+            <button
+              type="button"
+              disabled={submitting || cooldown > 0}
+              onClick={handleResendCode}
+              className="w-full py-2 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 transition-all disabled:opacity-60"
+            >
+              {cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend code'}
+            </button>
+            <p className="text-xs text-slate-600 text-center">
+              Didn't receive it? Check your spam folder or{' '}
+              <button
+                type="button"
+                onClick={handleResendCode}
+                disabled={submitting || cooldown > 0}
+                className="text-emerald-600 font-semibold hover:text-emerald-700 underline transition-colors disabled:opacity-60"
+              >
+                resend
+              </button>
+            </p>
           </div>
-        ) : (
-          <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        )}
+
+        {/* Step 3: New password / confirm — only after OTP verified */}
+        {step === 'password' && (
+          <form onSubmit={handleSetPassword} noValidate className="space-y-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
                 New Password
@@ -249,19 +313,26 @@ export function ResetPassword() {
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors p-1"
                 >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <KeyRound className="w-4 h-4" />}
                 </button>
               </div>
               {newPassword.length > 0 && (
                 <div className="mt-2 space-y-1">
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-slate-500 font-medium">Password strength:</span>
-                    <span className={`font-semibold ${
-                      strength.level === 'weak' ? 'text-rose-600' :
-                      strength.level === 'medium' ? 'text-amber-600' : 'text-emerald-600'
-                    } flex items-center gap-1`}>
+                    <span
+                      className={`font-semibold ${
+                        strength.level === 'weak'
+                          ? 'text-rose-600'
+                          : strength.level === 'medium'
+                            ? 'text-amber-600'
+                            : 'text-emerald-600'
+                      } flex items-center gap-1`}
+                    >
                       {strength.label}
-                      {strength.level === 'strong' && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 inline" />}
+                      {strength.level === 'strong' && (
+                        <KeyRound className="w-3.5 h-3.5 text-emerald-600 inline" />
+                      )}
                     </span>
                   </div>
                   <div className="h-1.5 w-full bg-slate-200 rounded-full overflow-hidden">
@@ -292,7 +363,11 @@ export function ResetPassword() {
                   aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors p-1"
                 >
-                  {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  {showConfirmPassword ? (
+                    <EyeOff className="w-4 h-4" />
+                  ) : (
+                    <KeyRound className="w-4 h-4" />
+                  )}
                 </button>
               </div>
             </div>
@@ -315,7 +390,7 @@ export function ResetPassword() {
             {message}
           </motion.div>
         )}
-        {error && !verifying && (
+        {error && !submitting && (
           <motion.div
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
@@ -337,5 +412,3 @@ export function ResetPassword() {
     </div>
   );
 }
-
-export default ResetPassword;
