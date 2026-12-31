@@ -222,8 +222,10 @@ export function ReportEditor() {
             supabase.from('work_entries').select('*').eq('report_id', reportIdParam),
           ]);
 
-          const sectionData = (res: { data: any[] | null; error: unknown }) =>
-            (res.data || []).map((row: any) => ({
+          const sectionData = <T extends { local_id?: unknown; sync_status?: unknown }>(
+            res: { data: T[] | null; error: unknown },
+          ) =>
+            (res.data || []).map((row: T) => ({
               ...row,
               local_id: undefined,
               sync_status: undefined,
@@ -310,7 +312,7 @@ export function ReportEditor() {
     return () => {
       mounted = false;
     };
-  }, [reportIdParam]);
+  }, [reportIdParam, DRAFT_ID_PREFIX]);
 
   useEffect(() => {
     if (data === null || localId === null || loading) return;
@@ -328,7 +330,10 @@ export function ReportEditor() {
       if (isBlank) {
         try {
           await reportDraftStore.delete(localId);
-        } catch {}
+        } catch {
+          // Delete failure is non-critical; treat as synced since the
+          // report is blank and will be re-saved as needed.
+        }
         if (mounted && run === saveRun.current) setSyncStatus('synced');
         return;
       }
@@ -557,7 +562,7 @@ export function ReportEditor() {
                 <motion.div
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="absolute right-0 mt-2 max-w-[calc(100vw-2rem)] max-h-[calc(100vh-4rem)] overflow-y-auto bg-white border border-slate-200 rounded-2xl shadow-xl p-4 z-50 sm:min-w-[260px]"
+                  className="absolute right-0 mt-2 max-w-[calc(100vw-2rem)] max-h-[calc(100vh-4rem)] overflow-y-auto bg-white border border-slate-200 rounded-2xl shadow-xl p-4 z-50 sm:min-w-65"
                 >
                   <p className="text-xs font-semibold text-slate-900 mb-3">Save changes to report?</p>
                   <div className="flex flex-col gap-1.5 sm:flex-row sm:flex-nowrap sm:gap-3 sm:w-full">
@@ -595,7 +600,7 @@ export function ReportEditor() {
                 <motion.div
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="absolute right-0 mt-2 max-w-[calc(100vw-2rem)] max-h-[calc(100vh-4rem)] overflow-y-auto bg-white border border-slate-200 rounded-2xl shadow-xl p-4 z-50 sm:min-w-[240px]"
+                  className="absolute right-0 mt-2 max-w-[calc(100vw-2rem)] max-h-[calc(100vh-4rem)] overflow-y-auto bg-white border border-slate-200 rounded-2xl shadow-xl p-4 z-50 sm:min-w-60"
                 >
                   <p className="text-xs font-semibold text-slate-900 mb-3">
                     Are you sure you want to exit the app?
