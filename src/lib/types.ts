@@ -151,6 +151,7 @@ export interface Profile {
   created_at: string;
   updated_at: string;
   email?: string;
+  email_confirmed_at?: string | null;
 }
 
 export interface Database {

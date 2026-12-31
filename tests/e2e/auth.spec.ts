@@ -384,4 +384,115 @@ test.describe('Auth & Settings', () => {
     await expect(page.locator('text=This account has been deactivated').filter({ visible: true })).not.toBeVisible();
   });
 
+  test('Account Profile section hides User ID for non-admin users', async ({ page }) => {
+    await page.route('**/rest/v1/rpc/delete_my_account', async (route) => {
+      await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify(null) });
+    });
+    await page.route('**/rest/v1/**', async (route) => {
+      await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify([]) });
+    });
+
+    await page.goto('/settings?test-auth=1');
+    await page.waitForLoadState('networkidle');
+
+    await expect(page.locator('text=Account Profile').filter({ visible: true })).toBeVisible();
+    await expect(page.getByText('User ID').filter({ visible: true })).toHaveCount(0);
+    await expect(page.locator('text=test-user-id').filter({ visible: true })).toHaveCount(0);
+  });
+
+  test('Admin / Team Access section shows Unverified badge when email_confirmed_at is null', async ({ page }) => {
+    const profilesPayload = JSON.stringify([
+      { id: 'user-id', role: 'user', is_active: true, email: 'user@example.com', email_confirmed_at: null, created_at: '2026-01-01', updated_at: '2026-01-01' },
+    ]);
+    await page.route('**/rest/v1/rpc/delete_my_account', async (route) => {
+      await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify(null) });
+    });
+    await page.route('**/rest/v1/rpc/set_user_active', async (route) => {
+      await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify(null) });
+    });
+    await page.route(/.*\/rest\/v1\/.*/, async (route) => {
+      const url = route.request().url();
+      if (url.includes('profiles')) {
+        await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: profilesPayload });
+      } else {
+        await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify([]) });
+      }
+    });
+
+    await page.goto('/settings?test-auth=1&profile=admin');
+    await page.waitForLoadState('networkidle');
+
+    await expect(page.locator('text=Admin / Team Access').filter({ visible: true })).toBeVisible();
+    await expect(page.getByText('Unverified').filter({ visible: true }).first()).toBeVisible();
+  });
+
+  test('Admin / Team Access delete user removes row from list on success', async ({ page }) => {
+    const profilesPayload = JSON.stringify([
+      { id: 'user-id', role: 'user', is_active: true, email: 'user@example.com', email_confirmed_at: '2026-01-01', created_at: '2026-01-01', updated_at: '2026-01-01' },
+    ]);
+    await page.route('**/rest/v1/rpc/delete_my_account', async (route) => {
+      await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify(null) });
+    });
+    await page.route('**/rest/v1/rpc/set_user_active', async (route) => {
+      await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify(null) });
+    });
+    await page.route(/.*\/rest\/v1\/.*/, async (route) => {
+      const url = route.request().url();
+      if (url.includes('admin_delete_user')) {
+        await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify(null) });
+      } else if (url.includes('profiles')) {
+        await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: profilesPayload });
+      } else {
+        await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify([]) });
+      }
+    });
+
+    await page.goto('/settings?test-auth=1&profile=admin');
+    await page.waitForLoadState('networkidle');
+
+    await expect(page.locator('text=Admin / Team Access').filter({ visible: true })).toBeVisible();
+    await expect(page.getByText('user@example.com').filter({ visible: true })).toBeVisible();
+
+    await page.getByRole('button', { name: /Delete user@example.com/i }).filter({ visible: true }).first().click();
+    await expect(page.getByText('Delete User?').filter({ visible: true })).toBeVisible();
+    await page.getByRole('button', { name: /Yes, delete user/i }).filter({ visible: true }).first().click();
+
+    await expect(page.getByText('user@example.com').filter({ visible: true })).toHaveCount(0);
+  });
+
+  test('Admin / Team Access delete user shows inline error on failure', async ({ page }) => {
+    const profilesPayload = JSON.stringify([
+      { id: 'user-id', role: 'user', is_active: true, email: 'user@example.com', email_confirmed_at: '2026-01-01', created_at: '2026-01-01', updated_at: '2026-01-01' },
+    ]);
+    await page.route('**/rest/v1/rpc/delete_my_account', async (route) => {
+      await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify(null) });
+    });
+    await page.route('**/rest/v1/rpc/set_user_active', async (route) => {
+      await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify(null) });
+    });
+    await page.route(/.*\/rest\/v1\/.*/, async (route) => {
+      const url = route.request().url();
+      if (url.includes('admin_delete_user')) {
+        await route.fulfill({
+          status: 400,
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ message: 'permission denied for function admin_delete_user', code: '42501' }),
+        });
+      } else if (url.includes('profiles')) {
+        await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: profilesPayload });
+      } else {
+        await route.fulfill({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify([]) });
+      }
+    });
+
+    await page.goto('/settings?test-auth=1&profile=admin');
+    await page.waitForLoadState('networkidle');
+
+    await page.getByRole('button', { name: /Delete user@example.com/i }).filter({ visible: true }).first().click();
+    await page.getByRole('button', { name: /Yes, delete user/i }).filter({ visible: true }).first().click();
+
+    await expect(page.getByText(/Failed to delete user/i).filter({ visible: true })).toBeVisible();
+    await expect(page.locator('text=user@example.com').filter({ visible: true }).first()).toBeVisible();
+  });
+
 });
