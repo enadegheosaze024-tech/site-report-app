@@ -13,14 +13,10 @@ import type { Profile } from '@/lib/types';
 
 /*
   -------------------------------------------------------------------
-  Supabase Backend Note: `delete_my_account` RPC Function Signature
+  Supabase Backend Note: `delete_my_account` RPC Function
   -------------------------------------------------------------------
-  Create this RPC in the Supabase Dashboard SQL Editor (it is NOT applied
-  automatically by a migration). It is SECURITY DEFINER but scoped strictly
-  to auth.uid() so a user can only delete their own account. App-table rows
-  are deleted first (scoped to auth.uid()); RLS on those tables enforces
-  user isolation. Deleting from auth.users cascades to public.profiles
-  (ON DELETE CASCADE) and any other tables referencing auth.users.
+  To delete a user account and associated data, create the following
+  function in the Supabase Dashboard SQL Editor:
 
   CREATE OR REPLACE FUNCTION public.delete_my_account()
   RETURNS void
@@ -29,13 +25,14 @@ import type { Profile } from '@/lib/types';
   AS $$
   BEGIN
     -- Only the authenticated user themselves can delete their own account.
-    delete from public.daily_reports where user_id = auth.uid();
-    delete from public.ledger_entries where user_id = auth.uid();
-    delete from public.material_deliveries where user_id = auth.uid();
-    delete from public.equipment_entries where user_id = auth.uid();
-    delete from public.stockpile_entries where user_id = auth.uid();
-    delete from public.work_entries where user_id = auth.uid();
-    delete from auth.users where id = auth.uid();
+    -- App data is deleted first; RLS enforces isolation.
+    DELETE FROM public.daily_reports WHERE user_id = auth.uid();
+    DELETE FROM public.ledger_entries WHERE user_id = auth.uid();
+    DELETE FROM public.material_deliveries WHERE user_id = auth.uid();
+    DELETE FROM public.equipment_entries WHERE user_id = auth.uid();
+    DELETE FROM public.stockpile_entries WHERE user_id = auth.uid();
+    DELETE FROM public.work_entries WHERE user_id = auth.uid();
+    DELETE FROM auth.users WHERE id = auth.uid();
   END;
   $$;
 
@@ -77,7 +74,7 @@ export function Settings() {
     setProfilesLoading(true);
     try {
       const { data, error } = await supabase
-        .from('public.profiles')
+        .from('profiles')
         .select('id, role, is_active, created_at, updated_at')
         .order('created_at', { ascending: false });
       if (error) throw error;

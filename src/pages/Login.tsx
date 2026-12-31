@@ -143,6 +143,14 @@ export function Login() {
           setShowForgotPasswordLink(true);
           setSubmitting(false);
         } else {
+          // Belt-and-suspenders: verifyActiveSession is async; double-check
+          // before redirecting so a deactivated account never reaches /report.
+          if (useAuth.getState().accountStatus === 'deactivated') {
+            setError('Account deactivated. Contact an administrator.');
+            setSubmitting(false);
+            setSuccessRedirecting(false);
+            return;
+          }
           setMessage('Signed in successfully. Loading workspace...');
           setSuccessRedirecting(true);
           setTimeout(() => {
