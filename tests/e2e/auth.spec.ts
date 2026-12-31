@@ -389,6 +389,160 @@ test.describe('Auth & Settings', () => {
     ).toBeVisible();
   });
 
+  async function fillOtpBoxesAndVerifyEditing(page: any, groupLocator: string) {
+    const group = page.getByRole('group', { name: /6-digit verification code/i });
+    const boxes = group.locator('input[inputmode="numeric"]');
+    await expect(boxes).toHaveCount(6);
+    for (let i = 0; i < 6; i++) {
+      await boxes.nth(i).waitFor({ state: 'visible', timeout: 10000 });
+      await boxes.nth(i).fill(String(i + 1));
+    }
+    return boxes;
+  }
+
+  test('signup: Backspace clears a box and steps back when empty', async ({ page }) => {
+    await page.route('**/auth/v1/signup**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ user: { id: 'new-id', email: 'new@example.com' }, session: null }),
+      });
+    });
+
+    await navigateToAuthStep(page, 'signup');
+    await page
+      .locator('input[type="email"]')
+      .filter({ visible: true })
+      .fill('backspace@example.com');
+    await page.locator('input[type="password"]').filter({ visible: true }).fill('Password123!');
+    await page
+      .getByRole('button', { name: /Create Account/i })
+      .filter({ visible: true })
+      .first()
+      .click();
+
+    await expect(page.getByRole('group', { name: /6-digit verification code/i })).toBeVisible();
+    const boxes = await fillOtpBoxesAndVerifyEditing(page, '6-digit verification code');
+
+    // Focus box 3 (0-indexed), Backspace should clear it in place.
+    await boxes.nth(3).focus();
+    await page.keyboard.press('Backspace');
+    await expect(boxes.nth(3)).toHaveAttribute('value', '');
+    await expect(boxes.nth(3)).toBeFocused();
+
+    // Box 3 now empty; Backspace should move focus to box 2.
+    await page.keyboard.press('Backspace');
+    await expect(boxes.nth(2)).toBeFocused();
+  });
+
+  test('signup: Delete clears a box in place without moving focus', async ({ page }) => {
+    await page.route('**/auth/v1/signup**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ user: { id: 'new-id', email: 'new@example.com' }, session: null }),
+      });
+    });
+
+    await navigateToAuthStep(page, 'signup');
+    await page.locator('input[type="email"]').filter({ visible: true }).fill('delete@example.com');
+    await page.locator('input[type="password"]').filter({ visible: true }).fill('Password123!');
+    await page
+      .getByRole('button', { name: /Create Account/i })
+      .filter({ visible: true })
+      .first()
+      .click();
+
+    await expect(page.getByRole('group', { name: /6-digit verification code/i })).toBeVisible();
+    const boxes = await fillOtpBoxesAndVerifyEditing(page, '6-digit verification code');
+
+    // Focus box 2, Delete should clear it in place and keep focus.
+    await boxes.nth(2).focus();
+    await page.keyboard.press('Delete');
+    await expect(boxes.nth(2)).toHaveAttribute('value', '');
+    await expect(boxes.nth(2)).toBeFocused();
+    // Other digits untouched.
+    await expect(boxes.nth(1)).toHaveAttribute('value', '2');
+    await expect(boxes.nth(3)).toHaveAttribute('value', '4');
+  });
+
+  test('signup: ArrowLeft/ArrowRight navigate between boxes', async ({ page }) => {
+    await page.route('**/auth/v1/signup**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ user: { id: 'new-id', email: 'new@example.com' }, session: null }),
+      });
+    });
+
+    await navigateToAuthStep(page, 'signup');
+    await page.locator('input[type="email"]').filter({ visible: true }).fill('arrows@example.com');
+    await page.locator('input[type="password"]').filter({ visible: true }).fill('Password123!');
+    await page
+      .getByRole('button', { name: /Create Account/i })
+      .filter({ visible: true })
+      .first()
+      .click();
+
+    await expect(page.getByRole('group', { name: /6-digit verification code/i })).toBeVisible();
+    const boxes = await fillOtpBoxesAndVerifyEditing(page, '6-digit verification code');
+
+    await boxes.nth(0).focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(boxes.nth(1)).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(boxes.nth(2)).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(boxes.nth(1)).toBeFocused();
+  });
+
+  test('signup: paste fills all 6 boxes and editing still works after', async ({ page }) => {
+    await page.route('**/auth/v1/signup**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ user: { id: 'new-id', email: 'new@example.com' }, session: null }),
+      });
+    });
+
+    await navigateToAuthStep(page, 'signup');
+    await page.locator('input[type="email"]').filter({ visible: true }).fill('paste@example.com');
+    await page.locator('input[type="password"]').filter({ visible: true }).fill('Password123!');
+    await page
+      .getByRole('button', { name: /Create Account/i })
+      .filter({ visible: true })
+      .first()
+      .click();
+
+    await expect(page.getByRole('group', { name: /6-digit verification code/i })).toBeVisible();
+    const group = page.getByRole('group', { name: /6-digit verification code/i });
+    const boxes = group.locator('input[inputmode="numeric"]');
+    await expect(boxes).toHaveCount(6);
+
+    // Paste a 6-digit code into the first box.
+    await boxes.nth(0).focus();
+    await page.evaluate(() => {
+      const input = document.querySelector('input[inputmode="numeric"]');
+      if (input) {
+        input.setSelectionRange(0, 1);
+        const event = new ClipboardEvent('paste', {
+          clipboardData: new DataTransfer(),
+          bubbles: true,
+        });
+        event.clipboardData!.setData('text', '123456');
+        input.dispatchEvent(event);
+      }
+    });
+    await expect(boxes.nth(0)).toHaveAttribute('value', '1');
+    await expect(boxes.nth(5)).toHaveAttribute('value', '6');
+
+    // After paste, Backspace on the last box should clear it in place.
+    await boxes.nth(5).focus();
+    await page.keyboard.press('Backspace');
+    await expect(boxes.nth(5)).toHaveAttribute('value', '');
+    await expect(boxes.nth(5)).toBeFocused();
+  });
+
   test('signup: resend countdown starts at 60s, disables Resend while > 0', async ({ page }) => {
     await page.route('**/auth/v1/signup**', async (route) => {
       await route.fulfill({

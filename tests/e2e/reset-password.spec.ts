@@ -144,4 +144,127 @@ test.describe('Reset Password Flow', () => {
       page.locator("text=Didn't receive a code? Click Resend code.").filter({ visible: true })
     ).not.toBeVisible();
   });
+
+  async function fillOtpBoxes(page: any) {
+    const group = page.getByRole('group', { name: /6-digit verification code/i });
+    const boxes = group.locator('input[inputmode="numeric"]');
+    await expect(boxes).toHaveCount(6);
+    for (let i = 0; i < 6; i++) {
+      await boxes.nth(i).waitFor({ state: 'visible', timeout: 10000 });
+      await boxes.nth(i).fill(String(i + 1));
+    }
+    return boxes;
+  }
+
+  test('reset: Backspace clears a box and steps back when empty', async ({ page }) => {
+    await page.route('**/auth/v1/recover**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+    });
+
+    await page.route('**/auth/v1/verify*', async (route) => {
+      await route.fulfill({
+        status: 400,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ message: 'Invalid verification code' }),
+      });
+    });
+
+    await page.goto('/reset-password');
+    await page
+      .locator('input[placeholder="engineer@cedars.app"]')
+      .filter({ visible: true })
+      .fill('reset@example.com');
+    await page
+      .getByRole('button', { name: /Send Reset Code/i })
+      .filter({ visible: true })
+      .click();
+
+    await expect(page.getByRole('group', { name: /6-digit verification code/i })).toBeVisible();
+    const boxes = await fillOtpBoxes(page);
+
+    // Focus box 3, Backspace should clear it in place.
+    await boxes.nth(3).focus();
+    await page.keyboard.press('Backspace');
+    await expect(boxes.nth(3)).toHaveAttribute('value', '');
+    await expect(boxes.nth(3)).toBeFocused();
+
+    // Box 3 now empty; Backspace should move focus to box 2.
+    await page.keyboard.press('Backspace');
+    await expect(boxes.nth(2)).toBeFocused();
+  });
+
+  test('reset: Delete clears a box in place without moving focus', async ({ page }) => {
+    await page.route('**/auth/v1/recover**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+    });
+
+    await page.route('**/auth/v1/verify*', async (route) => {
+      await route.fulfill({
+        status: 400,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ message: 'Invalid verification code' }),
+      });
+    });
+
+    await page.goto('/reset-password');
+    await page
+      .locator('input[placeholder="engineer@cedars.app"]')
+      .filter({ visible: true })
+      .fill('reset@example.com');
+    await page
+      .getByRole('button', { name: /Send Reset Code/i })
+      .filter({ visible: true })
+      .click();
+
+    await expect(page.getByRole('group', { name: /6-digit verification code/i })).toBeVisible();
+    const boxes = await fillOtpBoxes(page);
+
+    // Focus box 2, Delete should clear it in place and keep focus.
+    await boxes.nth(2).focus();
+    await page.keyboard.press('Delete');
+    await expect(boxes.nth(2)).toHaveAttribute('value', '');
+    await expect(boxes.nth(2)).toBeFocused();
+    // Other digits untouched.
+    await expect(boxes.nth(1)).toHaveAttribute('value', '2');
+    await expect(boxes.nth(3)).toHaveAttribute('value', '4');
+  });
+
+  test('reset: ArrowLeft/ArrowRight navigate between boxes', async ({ page }) => {
+    await page.route('**/auth/v1/recover**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+    });
+
+    await page.goto('/reset-password');
+    await page
+      .locator('input[placeholder="engineer@cedars.app"]')
+      .filter({ visible: true })
+      .fill('reset@example.com');
+    await page
+      .getByRole('button', { name: /Send Reset Code/i })
+      .filter({ visible: true })
+      .click();
+
+    await expect(page.getByRole('group', { name: /6-digit verification code/i })).toBeVisible();
+    const boxes = await fillOtpBoxes(page);
+
+    await boxes.nth(0).focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(boxes.nth(1)).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(boxes.nth(2)).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(boxes.nth(1)).toBeFocused();
+  });
 });
