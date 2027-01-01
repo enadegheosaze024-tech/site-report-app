@@ -37,7 +37,18 @@ export function ResetPassword() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [cooldown, setCooldown] = useState(0);
-  // Resend verification code cooldown.
+  // When a recovery OTP was verified on ForgotPassword, the page redirects to
+  // /reset-password?otp_verified=1&email=.... Deterministically render the
+  // Set & Confirm New Password step across reloads, back/forward navigation,
+  // and all viewports. This effect only runs on mount and only when the param
+  // is present, so it never clobbers a locally-active 'password' step.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('otp_verified') === '1') {
+      setStep('password');
+      setEmail(params.get('email') || '');
+    }
+  }, []);
   useEffect(() => {
     if (cooldown <= 0) {
       return;

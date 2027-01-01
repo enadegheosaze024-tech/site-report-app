@@ -367,7 +367,7 @@ test.describe('Auth & Settings', () => {
     ).toBeVisible();
   });
 
-  test('Settings: Change Email uses verification-code copy, not confirmation link', async ({
+  test('Settings: Change Email uses verification-code OTP flow, not confirmation link', async ({
     page,
   }) => {
     // Register auth mocks before navigation so Supabase's init() (which reads
@@ -388,6 +388,14 @@ test.describe('Auth & Settings', () => {
       });
     });
     await page.route('**/auth/v1/user', async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ user: { id: 'test-user-id', email: 'new@example.com' } }),
+      });
+    });
+    // Supabase POST /verify (verifyOtp) used for email_change OTP confirmation.
+    await page.route('**/auth/v1/verify*', async (route) => {
       await route.fulfill({
         status: 200,
         headers: { 'content-type': 'application/json' },
@@ -426,7 +434,7 @@ test.describe('Auth & Settings', () => {
       .filter({ visible: true })
       .fill('new@example.com');
     await page
-      .getByRole('button', { name: /Send Verification/i })
+      .getByRole('button', { name: /Send Code/i })
       .filter({ visible: true })
       .first()
       .click();
@@ -438,6 +446,91 @@ test.describe('Auth & Settings', () => {
     await expect(
       page.getByText(/confirmation link|magic link|reset link/i).filter({ visible: true })
     ).toHaveCount(0);
+
+    // OTP verify step renders.
+    await expect(page.getByRole('group', { name: /6-digit verification code/i })).toBeVisible();
+    const boxes = page.getByRole('group', { name: /6-digit verification code/i }).locator('input[inputmode="numeric"]');
+    await expect(boxes).toHaveCount(6);
+    for (let i = 0; i < 6; i++) {
+      await boxes.nth(i).waitFor({ state: 'visible', timeout: 10000 });
+      await boxes.nth(i).fill(String(i + 1));
+    }
+    await page
+      .getByRole('button', { name: /Verify Code/i })
+      .filter({ visible: true })
+      .first()
+      .click();
+
+    // Done step confirms the email address update.
+    await expect(
+      page.getByText(/Email address updated successfully/i).filter({ visible: true }).first()
+    ).toBeVisible();
+  });
+
+  test('Settings: Change Email resend countdown disables Send Code while > 0', async ({
+    page,
+  }) => {
+    await page.route(/auth\/v1\/token\?grant_type=password/, async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          access_token: 'mock-access-token',
+          refresh_token: 'mock-refresh-token',
+          expires_at: Math.floor(Date.now() / 1000) + 3600,
+          expires_in: 3600,
+          token_type: 'bearer',
+          user: { id: 'test-user-id', email: 'test@test.app' },
+        }),
+      });
+    });
+    await page.route('**/auth/v1/user', async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ user: { id: 'test-user-id', email: 'test@test.app' } }),
+      });
+    });
+
+    await page.goto('/settings?test-auth=1');
+    await page.waitForLoadState('networkidle');
+
+    await page.evaluate(() => {
+      const session = {
+        access_token: 'mock-access-token',
+        refresh_token: 'mock-refresh-token',
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        user: { id: 'test-user-id', email: 'test@test.app' },
+      };
+      localStorage.setItem('sb-kiuywighvtwzwthmdxxh-auth-token', JSON.stringify(session));
+      localStorage.setItem(
+        'sb-kiuywighvtwzwthmdxxh-auth-token-user',
+        JSON.stringify({ user: session.user }),
+      );
+    });
+
+    await page
+      .getByRole('button', { name: /Change Email/i })
+      .filter({ visible: true })
+      .first()
+      .click();
+
+    await page.locator('input[type="email"]').filter({ visible: true }).fill('resend@example.com');
+    await page.getByRole('button', { name: /Send Code/i }).filter({ visible: true }).first().click();
+
+    await expect(page.getByRole('group', { name: /6-digit verification code/i })).toBeVisible();
+
+    // After clicking Send Code we're on the verify step; the resend button
+    // starts disabled at 60s and ticks down each second.
+    const resendBtn = page
+      .getByRole('button', { name: /Resend code/i })
+      .filter({ visible: true })
+      .first();
+    await expect(resendBtn).toBeDisabled();
+    await expect(page.getByText(/Resend code in 60s/i).filter({ visible: true })).toBeVisible();
+    await expect(page.getByText(/Resend code in 59s/i).filter({ visible: true })).toBeVisible({
+      timeout: 15000,
+    });
   });
 
   test('sign up confirmation message says check inbox or spam folder for the 6-digit verification code', async ({

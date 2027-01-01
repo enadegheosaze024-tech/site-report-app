@@ -8,6 +8,7 @@ import { supabase } from '@/lib/supabase';
 import { reportDraftStore } from '@/lib/idb';
 import { formatAuthError } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
+import { OtpInput } from '@/components/OtpInput';
 import { Settings as SettingsIcon, User, Lock, Mail, LogOut, ArrowLeft, Trash2, AlertTriangle, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import type { Profile } from '@/lib/types';
 
@@ -70,9 +71,24 @@ export function Settings() {
   const [deleteUserError, setDeleteUserError] = useState<string | null>(null);
   const isAdmin = profile?.role === 'admin';
 
+  // Change Email OTP flow state — replaces the old one-shot "send link" flow.
+  const [changeEmailStep, setChangeEmailStep] = useState<'input' | 'verify' | 'done'>('input');
+  const [changeEmailOtp, setChangeEmailOtp] = useState('');
+  const [changeEmailCooldown, setChangeEmailCooldown] = useState(0);
+
   useEffect(() => {
     fetchProfiles();
   }, []);
+
+  // Countdown timer for the Change Email resend cooldown. Decrements once per
+  // second while > 0 so the Resend button stays disabled during the window.
+  useEffect(() => {
+    if (changeEmailCooldown <= 0) return;
+    const id = setInterval(() => {
+      setChangeEmailCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [changeEmailCooldown]);
 
   const fetchProfiles = async () => {
     setProfilesError(null);
@@ -244,7 +260,7 @@ export function Settings() {
     }
   };
 
-  const handleChangeEmail = async (e: React.FormEvent) => {
+  const handleChangeEmailRequest = async (e: React.FormEvent) => {
     e.preventDefault();
     setMessage('');
     setError('');
@@ -255,14 +271,57 @@ export function Settings() {
     }
 
     const { error: err } = await updateEmail(changeEmailInput);
-    if (err) setError(formatAuthError(err));
-    else {
-      setMessage(
-        `Verification code sent to ${changeEmailInput}. Please check your inbox or spam folder for the code.`
-      );
-      setChangeEmailInput('');
-      setShowChangeEmail(false);
+    if (err) {
+      setError(formatAuthError(err));
+      return;
     }
+
+    // Start the 6-digit OTP verification step. Supabase sends the code to the
+    // new address; the user enters it below, then we verifyOtp('email_change').
+    setChangeEmailStep('verify');
+    setChangeEmailOtp('');
+    setChangeEmailCooldown(60);
+    setMessage(
+      `Verification code sent to ${changeEmailInput}. Please check your inbox or spam folder for the code.`
+    );
+  };
+
+  const handleChangeEmailResend = async () => {
+    setError('');
+    try {
+      const { error: err } = await updateEmail(changeEmailInput);
+      if (err) {
+        setError(formatAuthError(err));
+        return;
+      }
+      setChangeEmailCooldown(60);
+      setMessage(`A new verification code has been sent to ${changeEmailInput}.`);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Resend failed.');
+    }
+  };
+
+  const handleChangeEmailVerify = async () => {
+    setError('');
+    setMessage('');
+
+    if (!changeEmailOtp || changeEmailOtp.length !== 6) {
+      setError('Please enter the 6-digit verification code.');
+      return;
+    }
+
+    const { error: err } = await supabase.auth.verifyOtp({
+      email: changeEmailInput,
+      token: changeEmailOtp,
+      type: 'email_change',
+    });
+    if (err) {
+      setError(formatAuthError(err));
+      return;
+    }
+
+    setChangeEmailStep('done');
+    setMessage('Email address updated successfully.');
   };
 
   return (
@@ -409,34 +468,111 @@ export function Settings() {
                 <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                   <Mail className="w-4 h-4 text-emerald-600" /> Change Email Address
                 </h2>
-                <form onSubmit={handleChangeEmail} className="space-y-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">New Email Address</label>
-                    <input
-                      type="email"
-                      required
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 outline-none"
-                      value={changeEmailInput}
-                      onChange={(e) => setChangeEmailInput(e.target.value)}
-                    />
+                {/* Step 1: Enter new email address */}
+                {changeEmailStep === 'input' && (
+                  <form onSubmit={handleChangeEmailRequest} className="space-y-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        New Email Address
+                      </label>
+                      <input
+                        type="email"
+                        required
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 outline-none"
+                        value={changeEmailInput}
+                        onChange={(e) => setChangeEmailInput(e.target.value)}
+                      />
+                    </div>
+                    <div className="flex gap-2 pt-1">
+                      <button
+                        type="submit"
+                        disabled={loading || changeEmailCooldown > 0}
+                        className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-all disabled:opacity-50"
+                      >
+                        {loading ? 'Sending...' : changeEmailCooldown > 0 ? `Resend in ${changeEmailCooldown}s` : 'Send Code'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowChangeEmail(false)}
+                        className="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-xl text-xs font-semibold hover:bg-slate-50 transition-all"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {/* Step 2: Verify 6-digit code sent to the new email */}
+                {changeEmailStep === 'verify' && (
+                  <div className="space-y-3">
+                    <p className="text-xs text-slate-600">
+                      We sent a 6-digit verification code to <strong>{changeEmailInput}</strong>. Enter it below.
+                    </p>
+                    <div>
+                      <OtpInput
+                        value={changeEmailOtp}
+                        onChange={setChangeEmailOtp}
+                        disabled={loading}
+                        autoFocus
+                      />
+                    </div>
+                    <div className="flex gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={loading || changeEmailOtp.length !== 6}
+                        onClick={handleChangeEmailVerify}
+                        className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-all disabled:opacity-50"
+                      >
+                        {loading ? 'Verifying...' : 'Verify Code'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={loading || changeEmailCooldown > 0}
+                        onClick={handleChangeEmailResend}
+                        className="px-4 py-2 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 transition-all disabled:opacity-50"
+                      >
+                        {changeEmailCooldown > 0 ? `Resend code in ${changeEmailCooldown}s` : 'Resend code'}
+                      </button>
+                    </div>
+                    {changeEmailCooldown === 0 && !loading && (
+                      <p className="text-xs text-slate-500 text-center">
+                        Didn't receive a code? Click Resend code.
+                      </p>
+                    )}
                   </div>
-                  <div className="flex gap-2 pt-1">
-                    <button
-                      type="submit"
-                      disabled={loading}
-                      className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-all"
-                    >
-                      {loading ? 'Sending...' : 'Send Verification'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowChangeEmail(false)}
-                      className="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-xl text-xs font-semibold hover:bg-slate-50 transition-all"
-                    >
-                      Cancel
-                    </button>
+                )}
+
+                {/* Step 3: Done — email changed */}
+                {changeEmailStep === 'done' && (
+                  <div className="space-y-3">
+                    <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
+                      Email address updated successfully.
+                    </div>
+                    <div className="flex gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setChangeEmailStep('input');
+                          setChangeEmailInput('');
+                          setChangeEmailOtp('');
+                          setChangeEmailCooldown(0);
+                          setMessage('');
+                          setError('');
+                        }}
+                        className="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-xl text-xs font-semibold hover:bg-slate-50 transition-all"
+                      >
+                        Change another email
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowChangeEmail(false)}
+                        className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold hover:bg-emerald-700 transition-all"
+                      >
+                        Done
+                      </button>
+                    </div>
                   </div>
-                </form>
+                )}
               </motion.div>
             )}
 

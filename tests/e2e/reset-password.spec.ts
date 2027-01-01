@@ -344,4 +344,46 @@ test.describe('Reset Password Flow', () => {
     await expect(page.locator('text=Work Email')).not.toBeVisible();
     await expect(page.getByRole('heading', { name: /Reset Password/i })).not.toBeVisible();
   });
+
+  test('reset: ?otp_verified=1 renders the password form on reload/back-forward', async ({
+    page,
+  }) => {
+    await page.route('**/auth/v1/user', async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ user: { id: 'test-user-id', email: 'test@test.app' } }),
+      });
+    });
+
+    // Pre-set a valid Supabase session so updateUser works on this page.
+    await page.goto('/reset-password?otp_verified=1&email=reset@example.com');
+    await page.waitForLoadState('networkidle');
+
+    await page.evaluate(() => {
+      const session = {
+        access_token: 'mock-access-token',
+        refresh_token: 'mock-refresh-token',
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        user: { id: 'test-user-id', email: 'reset@example.com' },
+      };
+      localStorage.setItem('sb-kiuywighvtwzwthmdxxh-auth-token', JSON.stringify(session));
+      localStorage.setItem(
+        'sb-kiuywighvtwzwthmdxxh-auth-token-user',
+        JSON.stringify({ user: session.user }),
+      );
+    });
+
+    // Reload with the otp_verified param still present — must stay on password form.
+    await page.reload();
+    await page.waitForLoadState('networkidle');
+
+    await expect(
+      page.getByRole('heading', { name: /Set New Password/i }).filter({ visible: true })
+    ).toBeVisible();
+    await expect(page.locator('input[autoComplete="new-password"]')).toHaveCount(2);
+    await expect(page.getByText(/Please enter your secure new password below./i)).toBeVisible();
+    await expect(page.locator('text=Work Email')).not.toBeVisible();
+    await expect(page.getByRole('heading', { name: /Reset Password/i })).not.toBeVisible();
+  });
 });
