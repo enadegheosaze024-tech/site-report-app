@@ -13,6 +13,7 @@ import { Login } from '@/pages/Login';
 import { ForgotPassword } from '@/pages/ForgotPassword';
 import { ReportEditor } from '@/pages/ReportEditor';
 import { ReportList } from '@/pages/ReportList';
+import { ReportView } from '@/pages/ReportView';
 import { Settings } from '@/pages/Settings';
 import Ledger from '@/pages/Ledger';
 import { ResetPassword } from '@/pages/ResetPassword';
@@ -114,6 +115,14 @@ const router = createBrowserRouter([
     element: (
       <ProtectedRoute>
         <ReportEditor />
+      </ProtectedRoute>
+    ),
+  },
+  {
+    path: '/report/view/:id',
+    element: (
+      <ProtectedRoute>
+        <ReportView />
       </ProtectedRoute>
     ),
   },
