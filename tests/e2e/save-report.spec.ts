@@ -300,7 +300,12 @@ test.describe('Save Report', () => {
     await page.goto('/report/list?test-auth=1');
     await page.waitForLoadState('networkidle');
 
-    // Seed a stale/synced local draft in IndexedDB matching the remote report
+    // Seed a synced local draft in IndexedDB matching the remote report.
+    // sync_status is 'synced' (not 'pending') so syncPendingDrafts — which
+    // filters for pending drafts and deletes them — does not remove this
+    // draft before fetchReportsAndCleanDrafts can process it as "synced"
+    // and emit the deletion notification. See CI flakiness on save-report
+    // spec where the focus/visibility event deleted the draft first.
     await page.evaluate(async () => {
       const req = indexedDB.open('site-report', 2);
       await new Promise<void>((resolve, reject) => {
@@ -316,8 +321,8 @@ test.describe('Save Report', () => {
           const store = tx.objectStore('report-drafts');
           store.put({
             local_id: 'draft-synced-001',
-            sync_status: 'pending',
-            last_synced_at: null,
+            sync_status: 'synced',
+            last_synced_at: '2026-12-26T12:00:00.000Z',
             updated_at: '2026-12-26T11:00:00.000Z', // Older than remote updated_at
             data: {
               id: 'remote-synced-id-001',
@@ -342,6 +347,9 @@ test.describe('Save Report', () => {
     // Reload /report/list to trigger explicit cleanup and notification
     await page.reload();
     await page.waitForLoadState('networkidle');
+
+    // Wait for the app to finish processing drafts before checking UI
+    await expect(page.getByText('Loading reports...')).not.toBeVisible();
 
     // Verify notification is visible
     await expect(
