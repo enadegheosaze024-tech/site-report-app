@@ -19,3 +19,7 @@ coverage/
 
 audit-screenshots/
 tests/e2e/capture-audit-screenshots.spec.ts
+
+# Spec Kit (specify) — project infrastructure is tracked; machine-local state is not.
+# Nested .specify/.gitignore excludes feature.json, extensions/*/local-config.yml,
+# integrations/packages/ (per-checkout state). Nothing machine-local exists yet.
