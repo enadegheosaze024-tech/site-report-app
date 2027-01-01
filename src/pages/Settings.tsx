@@ -320,6 +320,10 @@ export function Settings() {
       return;
     }
 
+    // Refresh the session so the new email is reflected immediately in the
+    // auth context / profile without a manual reload.
+    await supabase.auth.refreshSession();
+
     setChangeEmailStep('done');
     setMessage('Email address updated successfully.');
   };

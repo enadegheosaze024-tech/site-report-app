@@ -2,7 +2,7 @@
 // Imports
 // -------------------------------------------------------------------
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { formatAuthError } from '@/lib/utils';
 import { motion } from 'framer-motion';
@@ -26,6 +26,7 @@ import { OtpInput } from '@/components/OtpInput';
 // clear inline error messages on invalid/expired codes.
 // -------------------------------------------------------------------
 export function ResetPassword() {
+  const navigate = useNavigate();
   const [step, setStep] = useState<'request' | 'verify' | 'password'>('request');
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
@@ -417,12 +418,16 @@ export function ResetPassword() {
         )}
 
         <div className="mt-6 pt-6 border-t border-slate-100 text-center">
-          <Link
-            to="/login"
+          <button
+            type="button"
+            onClick={async () => {
+              await supabase.auth.signOut();
+              navigate('/login', { replace: true });
+            }}
             className="text-xs text-slate-600 hover:text-slate-900 inline-flex items-center gap-1.5 font-semibold transition-colors"
           >
             <ArrowLeft className="w-4 h-4" /> Return to Sign In
-          </Link>
+          </button>
         </div>
       </motion.div>
     </div>

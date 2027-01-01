@@ -345,6 +345,73 @@ test.describe('Reset Password Flow', () => {
     await expect(page.getByRole('heading', { name: /Reset Password/i })).not.toBeVisible();
   });
 
+  test('reset: Return to Sign In signs out and lands on /login, not the report form', async ({
+    page,
+  }) => {
+    await page.route('**/auth/v1/recover**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+    });
+    await page.route('**/auth/v1/verify*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+    });
+    await page.route('**/auth/v1/logout', async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+    });
+
+    await page.goto('/reset-password');
+    await page
+      .locator('input[placeholder="engineer@cedars.app"]')
+      .filter({ visible: true })
+      .fill('reset@example.com');
+    await page
+      .getByRole('button', { name: /Send Reset Code/i })
+      .filter({ visible: true })
+      .click();
+
+    await expect(page.getByRole('group', { name: /6-digit verification code/i })).toBeVisible();
+    const boxes = page
+      .getByRole('group', { name: /6-digit verification code/i })
+      .locator('input[inputmode="numeric"]');
+    await expect(boxes).toHaveCount(6);
+    for (let i = 0; i < 6; i++) {
+      await boxes.nth(i).waitFor({ state: 'visible', timeout: 10000 });
+      await boxes.nth(i).fill(String(i + 1));
+    }
+
+    await page
+      .getByRole('button', { name: /Verify Code/i })
+      .filter({ visible: true })
+      .first()
+      .click();
+
+    // Should be on the Set New Password step.
+    await expect(
+      page.getByRole('heading', { name: /Set New Password/i }).filter({ visible: true })
+    ).toBeVisible();
+
+    // Return to Sign In should sign out and navigate to /login cleanly.
+    await page.getByRole('button', { name: /Return to Sign In/i }).click();
+    await expect(page).toHaveURL(/\/login/);
+    // Confirm we're on the login page, not redirected to the report form
+    // and not left on the reset-password screen.
+    await expect(
+      page.getByRole('heading', { name: /Set New Password/i }).filter({ visible: true })
+    ).not.toBeVisible();
+    await expect(page).not.toHaveURL(/\/report/);
+  });
+
   test('reset: ?otp_verified=1 renders the password form on reload/back-forward', async ({
     page,
   }) => {

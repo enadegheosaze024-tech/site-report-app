@@ -465,6 +465,10 @@ test.describe('Auth & Settings', () => {
     await expect(
       page.getByText(/Email address updated successfully/i).filter({ visible: true }).first()
     ).toBeVisible();
+
+    // The profile section should reflect the new email immediately (no reload).
+    await expect(page.getByText(/new@example\.com/i).filter({ visible: true })).toBeVisible();
+    await expect(page.getByText(/reset@example\.com/i).filter({ visible: true })).toHaveCount(0);
   });
 
   test('Settings: Change Email resend countdown disables Send Code while > 0', async ({
