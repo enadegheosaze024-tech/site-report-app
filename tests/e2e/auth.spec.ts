@@ -856,6 +856,9 @@ test.describe('Auth & Settings', () => {
     await expect(sendBtn).toBeEnabled({ timeout: 10000 });
     await sendBtn.click();
 
+    // Wait for the "Sending Code..." spinner to disappear — submission completed
+    await expect(page.getByText(/Sending Code/i)).not.toBeVisible({ timeout: 15000 });
+
     // Wait for the confirm message (mock fulfills the recover request)
     await expect(page.getByText(/6-digit reset code to your email/i)).toBeVisible({
       timeout: 15000,
