@@ -856,10 +856,10 @@ test.describe('Auth & Settings', () => {
     await expect(sendBtn).toBeEnabled({ timeout: 10000 });
     await sendBtn.click();
 
-    // Wait for the confirm message (mock fulfills the recover request)
-    await expect(page.getByText(/6-digit reset code to your email/i)).toBeVisible({
-      timeout: 15000,
-    });
+    // `useAuth.init()` redirects PASSWORD_RECOVERY from /forgot-password to
+    // /reset-password, so wait for that navigation rather than the transient
+    // message (which races with the redirect on slow CI runners).
+    await page.waitForURL('**/reset-password');
   });
 
   test('deactivated user is signed out and redirected to login with deactivated notice on reload', async ({

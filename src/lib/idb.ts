@@ -25,6 +25,10 @@ export type SyncStatus = 'synced' | 'pending' | 'conflict';
 //   updated_at      : ISO timestamp of last modification
 export interface DraftRecord<T> {
   local_id: string;
+  // user_id scopes each record to its owning Supabase user for
+  // cross-user isolation in the shared IndexedDB origin. Optional because
+  // offline drafts written before sign-in may not yet have a user_id.
+  user_id?: string | null;
   sync_status: SyncStatus;
   last_synced_at: string | null;
   data: T;
