@@ -34,7 +34,29 @@ import {
   ReportViewSignOffSection,
 } from '@/features/daily-report/components/ReportViewReadOnly';
 
-const TEST_USER_ID = 'test-user-0000-0000-0000-000000000001';
+function resolveTestUserId(): string | null {
+  const isDev = import.meta.env.DEV;
+  const testAuth =
+    isDev &&
+    typeof window !== 'undefined' &&
+    (new URLSearchParams(window.location.search).get('test-auth') === '1' ||
+      sessionStorage.getItem('test-auth') === '1');
+  if (!testAuth) return null;
+  // Generate a per-session random user id instead of collapsing all test
+  // users into one fixed RLS principal. Keeps multi-user isolation in dev/CI.
+  let sessionId = sessionStorage.getItem('test-user-id');
+  if (!sessionId) {
+    sessionId = crypto.randomUUID();
+    sessionStorage.setItem('test-user-id', sessionId);
+  }
+  return sessionId;
+}
+
+async function resolveSupabaseUserId(): Promise<string | null> {
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError || !authData?.user) return null;
+  return authData.user.id;
+}
 
 // -------------------------------------------------------------------
 // Component: ReportView
@@ -45,6 +67,7 @@ const TEST_USER_ID = 'test-user-0000-0000-0000-000000000001';
 // Shows a totals strip, per-record SyncBadge, global SyncBanner, and
 // action buttons: Edit, Delete, Export PDF, Share. No link to /ledger
 // (private ledger isolation rule).
+
 export function ReportView() {
   // -------------------------------------------------------------------
   // State
@@ -80,16 +103,9 @@ export function ReportView() {
   // snapshot store when offline. Sets sync status to 'synced' once
   // loaded. Never links to /ledger.
   const resolveUserId = async (): Promise<string | null> => {
-    const isDev = import.meta.env.DEV;
-    const testAuth =
-      isDev &&
-      typeof window !== 'undefined' &&
-      (new URLSearchParams(window.location.search).get('test-auth') === '1' ||
-        sessionStorage.getItem('test-auth') === '1');
-    if (testAuth) return TEST_USER_ID;
-    const { data: authData, error: authError } = await supabase.auth.getUser();
-    if (authError || !authData?.user) return null;
-    return authData.user.id;
+    const testUserId = resolveTestUserId();
+    if (testUserId) return testUserId;
+    return resolveSupabaseUserId();
   };
 
   const loadReport = async () => {
@@ -118,10 +134,13 @@ export function ReportView() {
 
       if (!row) {
         // 2. Offline fallback: local snapshot store (header only).
+        // Scope snapshot reads by user_id so one user's offline snapshot is
+        // never served to another user in the shared IndexedDB origin.
         const { reportSnapshotStore } = await import('@/lib/idb');
         const snapshots = await reportSnapshotStore.getAll<DailyReport>();
         const record = snapshots.find((s) => {
-          const rec = s as { local_id?: string; data?: DailyReport };
+          const rec = s as { local_id?: string; user_id?: string; data?: DailyReport };
+          if (rec.user_id && rec.user_id !== userId) return false;
           return rec.local_id === reportIdParam || rec.data?.id === reportIdParam;
         });
         if (record) {

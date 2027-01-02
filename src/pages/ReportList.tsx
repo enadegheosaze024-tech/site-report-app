@@ -88,7 +88,14 @@ export function ReportList() {
           sessionStorage.getItem('test-auth') === '1');
       if (testAuth) {
         setUserSession(true);
-        return 'test-user-0000-0000-0000-000000000001';
+        // Generate a per-session random user id instead of collapsing all test
+        // users into one fixed RLS principal. Keeps multi-user isolation in dev/CI.
+        let sessionId = sessionStorage.getItem('test-user-id');
+        if (!sessionId) {
+          sessionId = crypto.randomUUID();
+          sessionStorage.setItem('test-user-id', sessionId);
+        }
+        return sessionId;
       }
       try {
         const { data: authData } = await supabase.auth.getUser();
@@ -210,6 +217,7 @@ export function ReportList() {
             for (const r of remoteReports) {
               await reportSnapshotStore.put<DailyReport>({
                 local_id: r.id,
+                user_id: userId ?? null,
                 data: r,
                 sync_status: 'synced',
                 last_synced_at: new Date().toISOString(),

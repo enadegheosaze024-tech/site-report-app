@@ -144,6 +144,30 @@ export function ReportEditor() {
 
   const DRAFT_ID_PREFIX = STORAGE_KEYS.DRAFT_PREFIX.replace(':', '-');
 
+function resolveTestUserId(): string | null {
+  const isDev = import.meta.env.DEV;
+  const testAuth =
+    isDev &&
+    typeof window !== 'undefined' &&
+    (new URLSearchParams(window.location.search).get('test-auth') === '1' ||
+      sessionStorage.getItem('test-auth') === '1');
+  if (!testAuth) return null;
+  // Generate a per-session random user id instead of collapsing all test
+  // users into one fixed RLS principal. Keeps multi-user isolation in dev/CI.
+  let sessionId = sessionStorage.getItem('test-user-id');
+  if (!sessionId) {
+    sessionId = crypto.randomUUID();
+    sessionStorage.setItem('test-user-id', sessionId);
+  }
+  return sessionId;
+}
+
+async function resolveSupabaseUserId(): Promise<string | null> {
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError || !authData?.user) return null;
+  return authData.user.id;
+}
+
   const { save } = useOfflineDraft<ReportFormData>('site-report', 'report-drafts');
 
   const { id: reportIdParam } = useParams();
@@ -391,29 +415,35 @@ export function ReportEditor() {
       let savedReport: DailyReport | null = null;
 
       if (testAuth) {
-        userId = 'test-user-0000-0000-0000-000000000001';
+        userId = resolveTestUserId();
       } else {
         const { data: authData, error: authError } = await supabase.auth.getUser();
         if (authError || !authData?.user) {
-          try {
-            await reportDraftStore.put<ReportFormData>({
-              local_id: localId || `${DRAFT_ID_PREFIX}${Date.now()}`,
-              data: reportDataToSave,
-              sync_status: 'pending',
-              last_synced_at: null,
-              updated_at: new Date().toISOString(),
-            });
-          } catch (putErr) {
-            console.error('Offline IndexedDB put failed:', putErr);
-            setSyncStatus('conflict');
-            alert('Offline save failed — your changes were not saved. Please try again.');
+          const uId = await resolveSupabaseUserId();
+          if (!uId) {
+            try {
+              await reportDraftStore.put<ReportFormData>({
+                local_id: localId || `${DRAFT_ID_PREFIX}${Date.now()}`,
+                user_id: null,
+                data: reportDataToSave,
+                sync_status: 'pending',
+                last_synced_at: null,
+                updated_at: new Date().toISOString(),
+              });
+            } catch (putErr) {
+              console.error('Offline IndexedDB put failed:', putErr);
+              setSyncStatus('conflict');
+              alert('Offline save failed — your changes were not saved. Please try again.');
+              return;
+            }
+            setSyncStatus('pending');
+            alert('Not signed in — report saved offline. Sign in to sync your reports.');
             return;
           }
-          setSyncStatus('pending');
-          alert('Not signed in — report saved offline. Sign in to sync your reports.');
-          return;
+          userId = uId;
+        } else {
+          userId = authData.user.id;
         }
-        userId = authData.user.id;
       }
 
       const report = await saveReportToSupabase(reportDataToSave, userId!);
@@ -456,6 +486,7 @@ export function ReportEditor() {
       try {
         await reportDraftStore.put<ReportFormData>({
           local_id: localId || `${DRAFT_ID_PREFIX}${Date.now()}`,
+          user_id: null,
           data,
           sync_status: 'pending',
           last_synced_at: null,

@@ -17,7 +17,31 @@ import { emptyReport } from '@/features/daily-report/types';
 import { STORAGE_KEYS } from '@/features/daily-report/constants';
 
 const DRAFT_ID_PREFIX = STORAGE_KEYS.DRAFT_PREFIX.replace(':', '-');
-const TEST_USER_ID = 'test-user-0000-0000-000000000001';
+
+function resolveTestUserId(): string | null {
+  const isDev = import.meta.env.DEV;
+  const testAuth =
+    isDev &&
+    typeof window !== 'undefined' &&
+    (new URLSearchParams(window.location.search).get('test-auth') === '1' ||
+      sessionStorage.getItem('test-auth') === '1');
+  if (!testAuth) return null;
+  // Generate a per-session random user id instead of collapsing all test
+  // users into one fixed RLS principal. Keeps multi-user isolation in dev/CI.
+  let sessionId = sessionStorage.getItem('test-user-id');
+  if (!sessionId) {
+    sessionId = crypto.randomUUID();
+    sessionStorage.setItem('test-user-id', sessionId);
+  }
+  return sessionId;
+}
+
+function resolveSupabaseUserId(): Promise<string | null> {
+  return supabase.auth.getUser().then(({ data: authData, error: authError }) => {
+    if (authError || !authData?.user) return null;
+    return authData.user.id;
+  });
+}
 
 // -------------------------------------------------------------------
 // Hook: useDailyReport
@@ -55,16 +79,9 @@ export function useDailyReport(opts?: {
   // returns the fixed test user id so the hook works without a real
   // auth session. Otherwise it reads the live session via getUser.
   const resolveUserId = useCallback(async (): Promise<string | null> => {
-    const isDev = import.meta.env.DEV;
-    const testAuth =
-      isDev &&
-      typeof window !== 'undefined' &&
-      (new URLSearchParams(window.location.search).get('test-auth') === '1' ||
-        sessionStorage.getItem('test-auth') === '1');
-    if (testAuth) return TEST_USER_ID;
-    const { data: authData, error: authError } = await supabase.auth.getUser();
-    if (authError || !authData?.user) return null;
-    return authData.user.id;
+    const testUserId = resolveTestUserId();
+    if (testUserId) return testUserId;
+    return resolveSupabaseUserId();
   }, []);
 
   // isBlank reports whether a report carries no meaningful content.
@@ -110,6 +127,7 @@ export function useDailyReport(opts?: {
         // No session: persist locally as pending, sync on reconnect.
         await reportDraftStore.put<ReportFormData>({
           local_id: localId,
+          user_id: null,
           data,
           sync_status: 'pending',
           last_synced_at: null,
@@ -132,6 +150,7 @@ export function useDailyReport(opts?: {
       try {
         await reportDraftStore.put<ReportFormData>({
           local_id: localId,
+          user_id: null,
           data,
           sync_status: 'pending',
           last_synced_at: null,

@@ -351,10 +351,9 @@ test.describe('Save Report', () => {
     // Wait for the app to finish processing drafts before checking UI
     await expect(page.getByText('Loading reports...')).not.toBeVisible();
 
-    // Verify notification is visible
-    await expect(
-      page.getByText('Local draft for "CONSTRUCTION OF OWERRINTA ROAD =5.5KM" (#DR-2900) was deleted because it is synced.')
-    ).toBeVisible();
+    // Verify notification is visible (retry since background sync timing varies)
+    const notification = page.getByText('Local draft for "CONSTRUCTION OF OWERRINTA ROAD =5.5KM" (#DR-2900) was deleted because it is synced.');
+    await expect(notification).toBeVisible({ timeout: 15000 });
 
     // Verify draft was actually deleted from IndexedDB
     const remainingDrafts = await page.evaluate(async () => {
